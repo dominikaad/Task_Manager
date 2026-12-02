@@ -1,12 +1,6 @@
-﻿<Window x:Class="TaskFlow.Views.CalendarWindow"
+﻿<UserControl x:Class="TaskFlow.Views.CalendarWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Календарь — TaskFlow"
-        Height="750"
-        Width="950"
-        MinHeight="650"
-        MinWidth="750"
-        WindowStartupLocation="CenterOwner"
         Background="#F8FAFC">
 
     <Grid Margin="25">
@@ -35,6 +29,7 @@
 
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="Auto"/>
@@ -54,7 +49,7 @@
 
             <!-- Название периода -->
             <TextBlock x:Name="MonthTitle"
-                       Grid.Column="1"
+                       Grid.Column="2"
                        FontSize="20"
                        FontWeight="SemiBold"
                        Foreground="#1E293B"
@@ -62,7 +57,7 @@
                        VerticalAlignment="Center"/>
 
             <!-- Сегодня -->
-            <Button Grid.Column="2"
+            <Button Grid.Column="3"
                     Content="Сегодня"
                     Height="35"
                     Padding="15,0"
@@ -75,14 +70,15 @@
                     Cursor="Hand"
                     Click="Today_Click"/>
             <DatePicker x:Name="DateNavigationPicker"
+                        Grid.Column="1"
                         Width="140"
-                        Margin="10,0,0,0"
+                        Margin="10,0,10,0"
                         SelectedDateChanged="DateNavigationPicker_SelectedDateChanged"
                         SelectedDateFormat="Short"
                         ToolTip="Выбрать дату для перехода"/>
 
             <!-- Следующий период -->
-            <Button Grid.Column="3"
+            <Button Grid.Column="4"
                     Content="▶"
                     Width="40"
                     Height="35"
@@ -133,6 +129,57 @@
                     BorderBrush="#E2E8F0"
                     Cursor="Hand"
                     Click="DayMode_Click"/>
+
+            <Button x:Name="ListModeButton"
+                    Content="Список"
+                    Width="100"
+                    Height="34"
+                    Margin="4"
+                    Background="White"
+                    Foreground="#334155"
+                    BorderBrush="#E2E8F0"
+                    Cursor="Hand"
+                    Click="ListMode_Click"/>
+
+            <Button Content="＋ Задача"
+                    Height="34"
+                    Margin="10,4,4,4"
+                    Padding="12,0"
+                    Background="#EEF2FF"
+                    Foreground="#4F46E5"
+                    BorderBrush="#C7D2FE"
+                    Cursor="Hand"
+                    Click="AddTask_Click"/>
+
+            <Button Content="＋ Событие"
+                    Height="34"
+                    Margin="4"
+                    Padding="12,0"
+                    Background="#EEF2FF"
+                    Foreground="#4F46E5"
+                    BorderBrush="#C7D2FE"
+                    Cursor="Hand"
+                    Click="AddEvent_Click"/>
+
+            <Button Content="Перенести"
+                    Height="34"
+                    Margin="4"
+                    Padding="12,0"
+                    Background="White"
+                    Foreground="#334155"
+                    BorderBrush="#E2E8F0"
+                    Cursor="Hand"
+                    Click="MoveSelected_Click"/>
+
+            <Button Content="Удалить"
+                    Height="34"
+                    Margin="4"
+                    Padding="12,0"
+                    Background="White"
+                    Foreground="#DC2626"
+                    BorderBrush="#FECACA"
+                    Cursor="Hand"
+                    Click="DeleteSelected_Click"/>
 
         </StackPanel>
 
@@ -187,9 +234,11 @@
                 CornerRadius="10"
                 Padding="5">
 
-            <UniformGrid x:Name="CalendarGrid"
-                         Columns="7"
-                         Rows="6"/>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <UniformGrid x:Name="CalendarGrid"
+                             Columns="7"
+                             Rows="6"/>
+            </ScrollViewer>
         </Border>
 
 
@@ -231,79 +280,34 @@
                 CornerRadius="10"
                 Padding="12">
 
-            <ListBox ItemsSource="{Binding SelectedTasks}"
+            <ListBox x:Name="SelectedTasksList" ItemsSource="{Binding SelectedTasks}"
                      BorderThickness="0"
                      Background="Transparent"
                      MouseDoubleClick="SelectedTasksList_MouseDoubleClick">
 
                 <ListBox.ItemTemplate>
                     <DataTemplate>
-
-                        <Border Padding="8"
-                                Margin="0,2"
-                                Background="#F8FAFC"
-                                CornerRadius="6">
-
+                        <Border Padding="8" Margin="0,2" Background="#F8FAFC" CornerRadius="6">
                             <Grid>
-
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto"/>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-
-                                <!-- Отметка выполнения -->
                                 <CheckBox Grid.Column="0"
                                           IsChecked="{Binding IsCompleted, Mode=TwoWay}"
+                                          IsEnabled="{Binding IsTask}"
                                           VerticalAlignment="Center"
                                           Margin="0,0,10,0"
                                           Cursor="Hand"/>
-
-                                <!-- Название задачи -->
-                                <TextBlock Grid.Column="1"
-                                           Text="{Binding Title}"
-                                           FontSize="14"
-                                           Foreground="#334155"
-                                           VerticalAlignment="Center">
-
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-
-                                            <Setter Property="Foreground"
-                                                    Value="#334155"/>
-
-                                            <Style.Triggers>
-
-                                                <DataTrigger Binding="{Binding IsCompleted}"
-                                                             Value="True">
-
-                                                    <Setter Property="Foreground"
-                                                            Value="#94A3B8"/>
-
-                                                    <Setter Property="TextDecorations"
-                                                            Value="Strikethrough"/>
-
-                                                </DataTrigger>
-
-                                            </Style.Triggers>
-
-                                        </Style>
-                                    </TextBlock.Style>
-
-                                </TextBlock>
-
-                                <!-- Приоритет задачи -->
-                                <TextBlock Grid.Column="2"
-                                           Text="{Binding Priority}"
-                                           FontSize="12"
-                                           Foreground="#6366F1"
-                                           VerticalAlignment="Center"
-                                           Margin="10,0,0,0"/>
-
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Title}" FontSize="14" Foreground="#334155"/>
+                                    <TextBlock Text="{Binding Detail}" FontSize="11" Foreground="#64748B"/>
+                                </StackPanel>
+                                <TextBlock Grid.Column="2" Text="{Binding Badge}" FontSize="12"
+                                           Foreground="#6366F1" VerticalAlignment="Center" Margin="10,0,0,0"/>
                             </Grid>
-
                         </Border>
-
                     </DataTemplate>
                 </ListBox.ItemTemplate>
 
@@ -313,4 +317,4 @@
 
     </Grid>
 
-</Window>
+</UserControl>

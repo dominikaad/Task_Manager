@@ -1,120 +1,42 @@
-﻿using System.ComponentModel;
 using System;
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
+using System.ComponentModel.DataAnnotations.Schema;
 
-namespace TaskFlow.Models
+namespace TaskFlow.Models;
+
+public class TaskItem : INotifyPropertyChanged
 {
-    public class TaskItem : INotifyPropertyChanged
-    {
-        private string _title = string.Empty;
-        private string _priority = "Средний";
-        private bool _isCompleted;
-        private DateTime? _deadline;
+    private string _title = "";
+    private string _description = "";
+    private string _priority = "Средний";
+    private string _status = "Новая";
+    private DateTime _createdAt = DateTime.Now;
+    private DateTime? _deadline;
+    private DateTime? _startDate;
+    private int? _categoryId;
+    private DateTime? _reminderAt;
 
-        // Название задачи
-        public string Title
-        {
-            get { return _title; }
-            set
-            {
-                _title = value;
-                OnPropertyChanged(nameof(Title));
-            }
-        }
-
-        // Статус выполнения задачи
-        public bool IsCompleted
-        {
-            get { return _isCompleted; }
-            set
-            {
-                _isCompleted = value;
-
-                OnPropertyChanged(nameof(IsCompleted));
-                OnPropertyChanged(nameof(StatusText));
-                OnPropertyChanged(nameof(IsOverdue));
-                OnPropertyChanged(nameof(DeadlineStatusText));
-            }
-        }
-
-        // Текстовое отображение статуса
-        public string StatusText
-        {
-            get
-            {
-                return IsCompleted ? "Выполнена" : "Активна";
-            }
-        }
-
-        // Уведомление интерфейса об изменении свойств
-        public event PropertyChangedEventHandler? PropertyChanged;
-
-        protected void OnPropertyChanged(string propertyName)
-        {
-            PropertyChanged?.Invoke(
-                this,
-                new PropertyChangedEventArgs(propertyName)
-            );
-        }
-
-        // Приоритет задачи
-        public string Priority
-        {
-            get { return _priority; }
-            set
-            {
-                _priority = value;
-                OnPropertyChanged(nameof(Priority));
-            }
-        }
-        // Срок выполнения задачи
-        public DateTime? Deadline
-        {
-            get { return _deadline; }
-            set
-            {
-                _deadline = value;
-
-                OnPropertyChanged(nameof(Deadline));
-                OnPropertyChanged(nameof(DeadlineText));
-                OnPropertyChanged(nameof(IsOverdue));
-                OnPropertyChanged(nameof(DeadlineStatusText));
-            }
-        }
-
-        // Текстовое отображение срока выполнения
-        public string DeadlineText
-        {
-            get
-            {
-                if (Deadline.HasValue)
-                {
-                    return "Срок: " + Deadline.Value.ToString("dd.MM.yyyy");
-                }
-
-                return "Срок не указан";
-            }
-        }
-
-        public bool IsOverdue =>Deadline.HasValue && Deadline.Value.Date < DateTime.Today &&!IsCompleted;
-
-        public string DeadlineStatusText
-        {
-            get
-            {
-                if (IsCompleted)
-                    return "Выполнена";
-
-                if (!Deadline.HasValue)
-                    return "Без срока";
-
-                if (IsOverdue)
-                    return "Просрочена";
-
-                if (Deadline.Value.Date == DateTime.Today)
-                    return "Срок сегодня";
-
-                return $"Срок: {Deadline.Value:dd.MM.yyyy}";
-            }
-        }
-    }
+    public int Id { get; set; }
+    public string Title { get => _title; set { _title = value; Changed(); } }
+    public string Description { get => _description; set { _description = value; Changed(); } }
+    public string Priority { get => _priority; set { _priority = value; Changed(); } }
+    public string Status { get => _status; set { _status = value; Changed(); Changed(nameof(IsCompleted)); Changed(nameof(IsOverdue)); } }
+    public DateTime CreatedAt { get => _createdAt; set { _createdAt = value; Changed(); } }
+    public DateTime? Deadline { get => _deadline; set { _deadline = value; Changed(); Changed(nameof(IsOverdue)); } }
+    public DateTime? StartDate { get => _startDate; set { _startDate = value; Changed(); } }
+    public int? CategoryId { get => _categoryId; set { _categoryId = value; Changed(); } }
+    public DateTime? ReminderAt { get => _reminderAt; set { _reminderAt = value; Changed(); } }
+    [NotMapped]
+    public bool IsCompleted { get => Status == "Выполнена"; set => Status = value ? "Выполнена" : "В процессе"; }
+    [NotMapped]
+    public bool IsOverdue => Deadline.HasValue && Deadline.Value.Date < DateTime.Today && !IsCompleted && Status != "Отменена";
+    [NotMapped]
+    public string StatusText => Status;
+    [NotMapped]
+    public string DeadlineText => Deadline?.ToString("dd.MM.yyyy") ?? "Без срока";
+    [NotMapped]
+    public string DeadlineStatusText => IsCompleted ? "Выполнена" : IsOverdue ? "Просрочена" : Deadline.HasValue ? $"Срок: {Deadline:dd.MM.yyyy}" : "Без срока";
+    public event PropertyChangedEventHandler? PropertyChanged;
+    private void Changed([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }

@@ -8,646 +8,292 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using TaskFlow.Models;
-using System.Collections.Specialized;
-using System.ComponentModel;
+using TaskFlow.Services;
 
-namespace TaskFlow.Views
+namespace TaskFlow.Views;
+
+public partial class CalendarWindow : UserControl
 {
-    public partial class CalendarWindow : Window
+    private readonly AppData _data;
+    private readonly Action _save;
+    private readonly Action _refresh;
+    public ObservableCollection<CalendarEntry> SelectedTasks { get; } = new();
+    private DateTime CurrentMonth;
+    private DateTime SelectedDate;
+    private string _calendarMode = "Месяц";
+
+    public CalendarWindow(AppData data, Action save, Action refresh)
     {
-        private readonly ObservableCollection<TaskItem> _allTasks;
+        InitializeComponent();
+        _data = data;
+        _save = save;
+        _refresh = refresh;
+        DataContext = this;
+        CurrentMonth = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+        SelectedDate = DateTime.Today;
+        DateNavigationPicker.SelectedDate = SelectedDate;
+        BuildCalendar();
+        UpdateSelectedTasks();
+    }
 
-        public ObservableCollection<TaskItem> SelectedTasks { get; set; }
+    public void RefreshView()
+    {
+        BuildCalendar();
+        UpdateSelectedTasks();
+    }
 
-        private DateTime CurrentMonth;
-        private DateTime SelectedDate;
-        private string _calendarMode = "Месяц";
-
-        public CalendarWindow(ObservableCollection<TaskItem> tasks)
+    private void BuildCalendar()
+    {
+        CalendarGrid.Children.Clear();
+        var culture = new CultureInfo("ru-RU");
+        DateTime startDate;
+        int cellCount;
+        if (_calendarMode == "Месяц")
         {
-            InitializeComponent();
-
-            _allTasks = tasks;
-            // Подписываемся на изменения коллекции задач
-            _allTasks.CollectionChanged += AllTasks_CollectionChanged;
-
-            // Подписываемся на изменения каждой существующей задачи
-            foreach (var task in _allTasks)
-            {
-                task.PropertyChanged += CalendarTask_PropertyChanged;
-            }
-
-            // Отписываемся от событий при закрытии окна
-            Closed += CalendarWindow_Closed;
-
-            SelectedTasks = new ObservableCollection<TaskItem>();
-
-            DataContext = this;
-
-            CurrentMonth = new DateTime(
-                DateTime.Today.Year,
-                DateTime.Today.Month,
-                1
-            );
-
-            SelectedDate = DateTime.Today;
-
-            BuildCalendar();
-
-            UpdateSelectedTasks();
+            startDate = new DateTime(CurrentMonth.Year, CurrentMonth.Month, 1);
+            startDate = startDate.AddDays(-((int)startDate.DayOfWeek + 6) % 7);
+            cellCount = 42; CalendarGrid.Columns = 7; CalendarGrid.Rows = 6;
+            WeekdayHeader.Visibility = Visibility.Visible;
+            MonthTitle.Text = culture.TextInfo.ToTitleCase(CurrentMonth.ToString("MMMM yyyy", culture));
+        }
+        else if (_calendarMode == "Неделя")
+        {
+            startDate = SelectedDate.Date.AddDays(-((int)SelectedDate.DayOfWeek + 6) % 7);
+            cellCount = 7; CalendarGrid.Columns = 7; CalendarGrid.Rows = 1;
+            WeekdayHeader.Visibility = Visibility.Visible;
+            MonthTitle.Text = $"{startDate:dd.MM.yyyy} — {startDate.AddDays(6):dd.MM.yyyy}";
+        }
+        else if (_calendarMode == "День")
+        {
+            startDate = SelectedDate.Date; cellCount = 1; CalendarGrid.Columns = 1; CalendarGrid.Rows = 1;
+            WeekdayHeader.Visibility = Visibility.Collapsed;
+            MonthTitle.Text = culture.TextInfo.ToTitleCase(SelectedDate.ToString("dd MMMM yyyy", culture));
+        }
+        else
+        {
+            startDate = SelectedDate.Date; cellCount = 30; CalendarGrid.Columns = 1; CalendarGrid.Rows = 30;
+            WeekdayHeader.Visibility = Visibility.Collapsed;
+            MonthTitle.Text = $"Предстоящие 30 дней · {SelectedDate:dd.MM.yyyy}";
         }
 
-        private void CalendarTask_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+        for (int i = 0; i < cellCount; i++)
         {
-            // Обновляем календарь и список выбранного дня
-            BuildCalendar();
-
-            // Пересчитываем статистику выбранной даты
-            UpdateSelectedTasks();
-        }
-        private void AllTasks_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
-        {
-            // Отписываемся от удалённых задач
-            if (e.OldItems != null)
+            DateTime date = startDate.AddDays(i);
+            var tasks = _data.Tasks.Where(t => TaskMatchesDate(t, date)).ToList();
+            var events = _data.Events.Where(e => e.StartDateTime.Date <= date.Date && e.EndDateTime.Date >= date.Date).ToList();
+            bool today = date.Date == DateTime.Today;
+            bool selected = date.Date == SelectedDate.Date;
+            var button = new Button
             {
-                foreach (TaskItem task in e.OldItems)
-                {
-                    task.PropertyChanged -= CalendarTask_PropertyChanged;
-                }
-            }
-
-            // Подписываемся на новые задачи
-            if (e.NewItems != null)
-            {
-                foreach (TaskItem task in e.NewItems)
-                {
-                    task.PropertyChanged += CalendarTask_PropertyChanged;
-                }
-            }
-
-            // Обновляем календарь
-            BuildCalendar();
-
-            // Обновляем список и статистику
-            UpdateSelectedTasks();
-        }
-        private void CalendarWindow_Closed(object? sender, EventArgs e)
-        {
-            // Отписываемся от изменений коллекции
-            _allTasks.CollectionChanged -= AllTasks_CollectionChanged;
-
-            // Отписываемся от изменений отдельных задач
-            foreach (var task in _allTasks)
-            {
-                task.PropertyChanged -= CalendarTask_PropertyChanged;
-            }
-        }
-
-        private void CompletedFilter_Click(object sender, RoutedEventArgs e)
-        {
-            UpdateSelectedTasks();
-        }
-
-        // ==========================================
-        // ПОСТРОЕНИЕ КАЛЕНДАРЯ
-        // ==========================================
-
-        private void BuildCalendar()
-        {
-            CalendarGrid.Children.Clear();
-
-            CultureInfo culture = new CultureInfo("ru-RU");
-
-            // Определяем количество ячеек и начало периода
-            DateTime startDate;
-            int cellCount;
-
-            if (_calendarMode == "Месяц")
-            {
-                startDate = new DateTime(
-                    CurrentMonth.Year,
-                    CurrentMonth.Month,
-                    1);
-
-                int offset = ((int)startDate.DayOfWeek + 6) % 7;
-
-                startDate = startDate.AddDays(-offset);
-
-                cellCount = 42;
-
-                CalendarGrid.Columns = 7;
-                CalendarGrid.Rows = 6;
-
-                WeekdayHeader.Visibility = Visibility.Visible;
-
-                MonthTitle.Text = culture.TextInfo.ToTitleCase(
-                    CurrentMonth.ToString("MMMM yyyy", culture));
-            }
-            else if (_calendarMode == "Неделя")
-            {
-                int offset = ((int)SelectedDate.DayOfWeek + 6) % 7;
-
-                startDate = SelectedDate.Date.AddDays(-offset);
-
-                cellCount = 7;
-
-                CalendarGrid.Columns = 7;
-                CalendarGrid.Rows = 1;
-
-                WeekdayHeader.Visibility = Visibility.Visible;
-
-                DateTime endDate = startDate.AddDays(6);
-
-                MonthTitle.Text =
-                    $"{startDate:dd.MM.yyyy} — {endDate:dd.MM.yyyy}";
-            }
-            else
-            {
-                startDate = SelectedDate.Date;
-
-                cellCount = 1;
-
-                CalendarGrid.Columns = 1;
-                CalendarGrid.Rows = 1;
-
-                WeekdayHeader.Visibility = Visibility.Collapsed;
-
-                MonthTitle.Text = culture.TextInfo.ToTitleCase(
-                    SelectedDate.ToString("dd MMMM yyyy", culture));
-            }
-
-            // Цвета приоритетов
-            string[] priorities = {"Низкий", "Средний", "Высокий", "Критический"};
-
-            Color[] priorityColors = {Color.FromRgb(34, 197, 94), Color.FromRgb(59, 130, 246), Color.FromRgb(249, 115, 22), Color.FromRgb(239, 68, 68)};
-
-            // Создание ячеек календаря
-            for (int i = 0; i < cellCount; i++)
-            {
-                DateTime date = startDate.AddDays(i);
-
-                bool isCurrentMonth =
-                    date.Month == CurrentMonth.Month &&
-                    date.Year == CurrentMonth.Year;
-
-                var tasksForDate = _allTasks
-                    .Where(task =>
-                        task.Deadline.HasValue &&
-                        task.Deadline.Value.Date == date.Date)
-                    .ToList();
-
-                Button dayButton = new Button
-                {
-                    Margin = new Thickness(3),
-                    Padding = new Thickness(4),
-                    MinHeight = 70,
-                    Tag = date,
-                    IsEnabled = _calendarMode != "Месяц" || isCurrentMonth,
-                    Cursor = Cursors.Hand,
-                    BorderThickness = new Thickness(1),
-                    BorderBrush = new SolidColorBrush(
-                        Color.FromRgb(226, 232, 240))
-                };
-
-                // Проверяем, является ли дата сегодняшней
-                bool isToday = date.Date == DateTime.Today;
-
-                // Проверяем, является ли дата выбранной
-                bool isSelected = date.Date == SelectedDate.Date;
-
-                // Базовое оформление кнопки
-                dayButton.Background = Brushes.White;
-
-                // Выделение сегодняшней даты
-                if (isToday)
-                {
-                    dayButton.Background = new SolidColorBrush(
-                        Color.FromArgb(100, 139, 246, 255));
-
-                    dayButton.BorderBrush = new SolidColorBrush(
-                        Color.FromArgb(180, 147, 197, 253));
-
-                    dayButton.BorderThickness = new Thickness(1.5);
-                }
-
-                // Выделение выбранной даты
-                if (isSelected)
-                {
-                    dayButton.Background = new SolidColorBrush(
-                        Color.FromArgb(120, 56, 189, 248));
-
-                    // Если выбран сегодняшний день,
-                    // используем золотистую рамку
-                    dayButton.BorderBrush = isToday
-                        ? new SolidColorBrush(Color.FromRgb(251, 191, 36))
-                        : new SolidColorBrush(Color.FromArgb(200, 2, 132, 199));
-
-                    dayButton.BorderThickness = new Thickness(1.5);
-                }
-
-                StackPanel content = new StackPanel
-                {
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center
-                };
-
-                // Номер дня
-                TextBlock dayText = new TextBlock
-                {
-                    Text = date.Day.ToString(),
-                    FontSize = 16,
-                    FontWeight = FontWeights.SemiBold,
-
-                    // Цвет номера дня
-                    Foreground = isSelected
-                        ? new SolidColorBrush(Color.FromRgb(55, 48, 163))
-                        : isToday
-                            ? new SolidColorBrush(Color.FromRgb(37, 99, 235))
-                            : (date.DayOfWeek == DayOfWeek.Saturday ||
-                               date.DayOfWeek == DayOfWeek.Sunday)
-                                ? new SolidColorBrush(Color.FromRgb(220, 90, 100))
-                                : new SolidColorBrush(Color.FromRgb(30, 41, 59)),
-
-                    HorizontalAlignment = HorizontalAlignment.Center
-                };
-
-                content.Children.Add(dayText);
-
-                // Количество задач
-                if (tasksForDate.Count > 0)
-                {
-                    TextBlock countText = new TextBlock
-                    {
-                        Text = $"Задач: {tasksForDate.Count}",
-                        FontSize = 11,
-
-                        Foreground = new SolidColorBrush(
-                            Color.FromRgb(51, 65, 85)),
-
-                        HorizontalAlignment = HorizontalAlignment.Center,
-                        Margin = new Thickness(0, 3, 0, 2)
-                    };
-
-                    content.Children.Add(countText);
-                    // Подсчитываем просроченные задачи
-                    int overdueCount = tasksForDate.Count(task => task.IsOverdue);
-
-                    // Если есть просроченные задачи, показываем их количество
-                    if (overdueCount > 0)
-                    {
-                        TextBlock overdueText = new TextBlock
-                        {
-                            Text = $"Просрочено: {overdueCount}",
-                            FontSize = 10,
-                            FontWeight = FontWeights.SemiBold,
-
-                            Foreground = new SolidColorBrush(
-                                Color.FromRgb(220, 38, 38)),
-
-                            HorizontalAlignment = HorizontalAlignment.Center,
-                            Margin = new Thickness(0, 2, 0, 2)
-                        };
-
-                        content.Children.Add(overdueText);
-                    }
-
-                    // Цветные индикаторы приоритетов
-                    WrapPanel indicators = new WrapPanel
-                    {
-                        HorizontalAlignment = HorizontalAlignment.Center
-                    };
-
-                    for (int j = 0; j < priorities.Length; j++)
-                    {
-                        bool hasPriority = tasksForDate.Any(task =>
-                            string.Equals(
-                                task.Priority?.ToString(),
-                                priorities[j],
-                                StringComparison.OrdinalIgnoreCase));
-
-                        if (hasPriority)
-                        {
-                            Ellipse indicator = new Ellipse
-                            {
-                                Width = 7,
-                                Height = 7,
-                                Fill = new SolidColorBrush(priorityColors[j]),
-                                Margin = new Thickness(2)
-                            };
-
-                            indicators.Children.Add(indicator);
-                        }
-                    }
-
-                    content.Children.Add(indicators);
-                }
-                // Формируем подсказку с задачами на выбранную дату
-                if (tasksForDate.Count > 0)
-                {
-                    string tasksTooltip = string.Join(
-                        Environment.NewLine,
-                        tasksForDate.Select(task =>
-                            $"{task.Title} | " +
-                            $"Приоритет: {task.Priority} | " +
-                            $"Статус: {(task.IsCompleted ? "Выполнена" : "Активна")}"));
-
-                    dayButton.ToolTip =
-                        $"{date:dd.MM.yyyy}" +
-                        Environment.NewLine +
-                        tasksTooltip;
-                }
-                else
-                {
-                    dayButton.ToolTip =
-                        $"{date:dd.MM.yyyy}" +
-                        Environment.NewLine +
-                        "На эту дату задач нет";
-                }
-                dayButton.Content = content;
-
-                dayButton.Click += CalendarDay_Click;
-
-                CalendarGrid.Children.Add(dayButton);
-            }
-
-            UpdateModeButtons();
-        }
-
-
-
-        // ==========================================
-        // ВЫБОР ДАТЫ
-        // ==========================================
-
-
-        private void CalendarDay_Click(object sender, RoutedEventArgs e)
-        {
-            if (sender is Button button &&
-                button.Tag is DateTime selectedDate)
-            {
-                SelectedDate = selectedDate;
-
-                CurrentMonth = new DateTime(
-                    selectedDate.Year,
-                    selectedDate.Month,
-                    1);
-
-                BuildCalendar();
-
-                UpdateSelectedTasks();
-            }
-        }
-
-
-        // ==========================================
-        // ОБНОВЛЕНИЕ СПИСКА ЗАДАЧ
-        // ==========================================
-        private void UpdateSelectedTasks()
-        {
-            // Очищаем предыдущий список
-            SelectedTasks.Clear();
-
-            // Получаем все задачи выбранной даты
-            var allTasksForDate = _allTasks
-                .Where(task =>
-                    task.Deadline.HasValue &&
-                    task.Deadline.Value.Date == SelectedDate.Date)
-                .ToList();
-
-            // Считаем общее количество задач
-            int totalCount = allTasksForDate.Count;
-
-            // Считаем количество выполненных задач
-            int completedCount = allTasksForDate.Count(
-                task => task.IsCompleted);
-
-            // Считаем количество активных задач
-            int activeCount = totalCount - completedCount;
-
-            // Формируем статистику
-            SelectedDateText.Text =
-                $"Задачи на {SelectedDate:dd.MM.yyyy}  |  " +
-                $"Всего: {totalCount}  |  " +
-                $"Активных: {activeCount}  |  " +
-                $"Выполнено: {completedCount}";
-
-            // Проверяем состояние фильтра
-            bool showCompleted = ShowCompletedCheckBox.IsChecked == true;
-
-            // Формируем список задач с учётом фильтра
-            // и сортируем по приоритету
-            var tasksToShow = allTasksForDate
-                .Where(task => showCompleted || !task.IsCompleted)
-                .OrderBy(task => GetPriorityOrder(task.Priority))
-                .ThenBy(task => task.Title)
-                .ToList();
-
-            // Добавляем задачи в список
-            foreach (var task in tasksToShow)
-            {
-                SelectedTasks.Add(task);
-            }
-
-            // Если задач для отображения нет
-            if (tasksToShow.Count == 0)
-            {
-                if (totalCount == 0)
-                {
-                    SelectedDateText.Text += " — задач нет";
-                }
-                else
-                {
-                    SelectedDateText.Text += " — все задачи выполнены";
-                }
-            }
-        }
-        private int GetPriorityOrder(object? priority)
-        {
-            string priorityText = priority?.ToString() ?? "";
-
-            return priorityText switch
-            {
-                "Критический" => 0,
-                "Высокий" => 1,
-                "Средний" => 2,
-                "Низкий" => 3,
-                _ => 4
+                Margin = new Thickness(3), Padding = new Thickness(3), MinHeight = _calendarMode == "Список" ? 42 : 70,
+                Tag = date, Cursor = Cursors.Hand, BorderThickness = new Thickness(1),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(226,232,240)), Background = Brushes.White,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch
             };
-        }
-
-
-
-        // ==========================================
-        // ПЕРЕКЛЮЧЕНИЕ МЕСЯЦЕВ
-        // ==========================================
-
-
-        private void PreviousMonth_Click(object sender, RoutedEventArgs e)
-        {
-            if (_calendarMode == "Месяц")
+            if (_calendarMode == "Месяц" && (date.Month != CurrentMonth.Month || date.Year != CurrentMonth.Year))
+                button.Background = new SolidColorBrush(Color.FromRgb(248,250,252));
+            if (today) { button.Background = new SolidColorBrush(Color.FromRgb(239,246,255)); button.BorderBrush = new SolidColorBrush(Color.FromRgb(147,197,253)); }
+            if (selected) { button.Background = new SolidColorBrush(Color.FromRgb(245,243,255)); button.BorderBrush = new SolidColorBrush(Color.FromRgb(196,181,253)); }
+            var content = new StackPanel { Orientation = _calendarMode == "Список" ? Orientation.Horizontal : Orientation.Vertical, HorizontalAlignment = HorizontalAlignment.Stretch };
+            content.Children.Add(new TextBlock { Text = date.ToString(_calendarMode == "Список" ? "ddd, dd.MM.yyyy" : "d", culture), FontSize = 14, FontWeight = FontWeights.SemiBold, HorizontalAlignment = _calendarMode == "Список" ? HorizontalAlignment.Left : HorizontalAlignment.Center, Width = _calendarMode == "Список" ? 125 : double.NaN });
+            if (tasks.Count + events.Count > 0)
             {
-                CurrentMonth = CurrentMonth.AddMonths(-1);
-
-                SelectedDate = CurrentMonth;
+                content.Children.Add(new TextBlock { Text = $"Задач: {tasks.Count} · Событий: {events.Count}", FontSize = 10, Foreground = new SolidColorBrush(Color.FromRgb(71,85,105)), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(2) });
+                int maxItems = _calendarMode == "Список" ? 3 : 2;
+                foreach (var t in tasks.Take(maxItems)) content.Children.Add(new TextBlock { Text = "• " + t.Title, FontSize = 9, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = t.Title, Foreground = t.IsOverdue ? Brushes.IndianRed : GetTaskBrush(t), Margin = new Thickness(5,0,0,0) });
+                foreach (var ev in events.Take(Math.Max(0, maxItems - tasks.Take(maxItems).Count()))) content.Children.Add(new TextBlock { Text = "◆ " + ev.StartDateTime.ToString("HH:mm") + " " + ev.Title, FontSize = 9, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = ev.Title, Foreground = ParseBrush(_data.Categories.FirstOrDefault(c => c.Id == ev.CategoryId)?.Color ?? ev.Color), Margin = new Thickness(5,0,0,0) });
             }
-            else if (_calendarMode == "Неделя")
-            {
-                SelectedDate = SelectedDate.AddDays(-7);
-            }
-            else
-            {
-                SelectedDate = SelectedDate.AddDays(-1);
-            }
-
-            CurrentMonth = new DateTime(
-                SelectedDate.Year,
-                SelectedDate.Month,
-                1);
-
-            BuildCalendar();
-            UpdateSelectedTasks();
+            button.Content = content;
+            button.Click += CalendarDay_Click;
+            CalendarGrid.Children.Add(button);
         }
+    }
 
-        private void NextMonth_Click(object sender, RoutedEventArgs e)
+    private Brush GetTaskBrush(TaskItem task)
+    {
+        var categoryColor = _data.Categories.FirstOrDefault(c => c.Id == task.CategoryId)?.Color;
+        if (!string.IsNullOrWhiteSpace(categoryColor)) return ParseBrush(categoryColor);
+        return task.Priority switch { "Критический" => Brushes.IndianRed, "Высокий" => Brushes.DarkOrange, "Средний" => Brushes.RoyalBlue, _ => Brushes.SeaGreen };
+    }
+
+    private static Brush ParseBrush(string? value)
+    {
+        try { return new SolidColorBrush((Color)ColorConverter.ConvertFromString(value ?? "#0EA5E9")); }
+        catch { return Brushes.SteelBlue; }
+    }
+
+    private static bool TaskMatchesDate(TaskItem task, DateTime date) =>
+        (task.StartDate.HasValue && task.StartDate.Value.Date == date.Date) ||
+        (task.Deadline.HasValue && task.Deadline.Value.Date == date.Date);
+
+    private void UpdateSelectedTasks()
+    {
+        SelectedTasks.Clear();
+        var tasks = _data.Tasks.Where(t => TaskMatchesDate(t, SelectedDate))
+            .Where(t => ShowCompletedCheckBox.IsChecked == true || !t.IsCompleted)
+            .Select(t => new CalendarEntry(t, null, () => { _save(); _refresh(); BuildCalendar(); }));
+        var events = _data.Events.Where(e => e.StartDateTime.Date <= SelectedDate.Date && e.EndDateTime.Date >= SelectedDate.Date)
+            .Select(e => new CalendarEntry(null, e, () => { _save(); _refresh(); BuildCalendar(); }));
+        foreach (var entry in tasks.Concat(events).OrderBy(x => x.SortTime)) SelectedTasks.Add(entry);
+        SelectedDateText.Text = $"Задачи и события на {SelectedDate:dd.MM.yyyy}";
+    }
+
+    private void CalendarDay_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: DateTime date })
         {
-            if (_calendarMode == "Месяц")
-            {
-                CurrentMonth = CurrentMonth.AddMonths(1);
-
-                SelectedDate = CurrentMonth;
-            }
-            else if (_calendarMode == "Неделя")
-            {
-                SelectedDate = SelectedDate.AddDays(7);
-            }
-            else
-            {
-                SelectedDate = SelectedDate.AddDays(1);
-            }
-
-            CurrentMonth = new DateTime(SelectedDate.Year, SelectedDate.Month, 1);
-
-            BuildCalendar();
-            UpdateSelectedTasks();
+            SelectedDate = date; DateNavigationPicker.SelectedDate = date;
+            if (_calendarMode == "Месяц") CurrentMonth = new DateTime(date.Year, date.Month, 1);
+            BuildCalendar(); UpdateSelectedTasks();
         }
+    }
 
-        private void Today_Click(object sender, RoutedEventArgs e)
+    private void SetMode(string mode)
+    {
+        _calendarMode = mode;
+        MonthModeButton.Background = mode == "Месяц" ? new SolidColorBrush(Color.FromRgb(79,70,229)) : Brushes.White;
+        MonthModeButton.Foreground = mode == "Месяц" ? Brushes.White : new SolidColorBrush(Color.FromRgb(51,65,85));
+        WeekModeButton.Background = mode == "Неделя" ? new SolidColorBrush(Color.FromRgb(79,70,229)) : Brushes.White;
+        WeekModeButton.Foreground = mode == "Неделя" ? Brushes.White : new SolidColorBrush(Color.FromRgb(51,65,85));
+        DayModeButton.Background = mode == "День" ? new SolidColorBrush(Color.FromRgb(79,70,229)) : Brushes.White;
+        DayModeButton.Foreground = mode == "День" ? Brushes.White : new SolidColorBrush(Color.FromRgb(51,65,85));
+        ListModeButton.Background = mode == "Список" ? new SolidColorBrush(Color.FromRgb(79,70,229)) : Brushes.White;
+        ListModeButton.Foreground = mode == "Список" ? Brushes.White : new SolidColorBrush(Color.FromRgb(51,65,85));
+        BuildCalendar(); UpdateSelectedTasks();
+    }
+
+    private void PreviousMonth_Click(object sender, RoutedEventArgs e)
+    {
+        if (_calendarMode == "Месяц") { CurrentMonth = CurrentMonth.AddMonths(-1); SelectedDate = new DateTime(CurrentMonth.Year, CurrentMonth.Month, Math.Min(SelectedDate.Day, DateTime.DaysInMonth(CurrentMonth.Year, CurrentMonth.Month))); }
+        else if (_calendarMode == "Неделя") SelectedDate = SelectedDate.AddDays(-7);
+        else if (_calendarMode == "День") SelectedDate = SelectedDate.AddDays(-1);
+        else SelectedDate = SelectedDate.AddDays(-30);
+        DateNavigationPicker.SelectedDate = SelectedDate; BuildCalendar(); UpdateSelectedTasks();
+    }
+    private void NextMonth_Click(object sender, RoutedEventArgs e)
+    {
+        if (_calendarMode == "Месяц") { CurrentMonth = CurrentMonth.AddMonths(1); SelectedDate = new DateTime(CurrentMonth.Year, CurrentMonth.Month, Math.Min(SelectedDate.Day, DateTime.DaysInMonth(CurrentMonth.Year, CurrentMonth.Month))); }
+        else if (_calendarMode == "Неделя") SelectedDate = SelectedDate.AddDays(7);
+        else if (_calendarMode == "День") SelectedDate = SelectedDate.AddDays(1);
+        else SelectedDate = SelectedDate.AddDays(30);
+        DateNavigationPicker.SelectedDate = SelectedDate; BuildCalendar(); UpdateSelectedTasks();
+    }
+    private void Today_Click(object sender, RoutedEventArgs e) { SelectedDate = DateTime.Today; CurrentMonth = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1); DateNavigationPicker.SelectedDate = SelectedDate; BuildCalendar(); UpdateSelectedTasks(); }
+    private void DateNavigationPicker_SelectedDateChanged(object sender, SelectionChangedEventArgs e)
+    { if (DateNavigationPicker.SelectedDate is DateTime d) { SelectedDate = d; CurrentMonth = new DateTime(d.Year,d.Month,1); BuildCalendar(); UpdateSelectedTasks(); } }
+    private void MonthMode_Click(object sender, RoutedEventArgs e) => SetMode("Месяц");
+    private void WeekMode_Click(object sender, RoutedEventArgs e) => SetMode("Неделя");
+    private void DayMode_Click(object sender, RoutedEventArgs e) => SetMode("День");
+    private void ListMode_Click(object sender, RoutedEventArgs e) => SetMode("Список");
+    private void CompletedFilter_Click(object sender, RoutedEventArgs e) => UpdateSelectedTasks();
+    private void AddTask_Click(object sender, RoutedEventArgs e) => EditTask(null);
+    private void AddEvent_Click(object sender, RoutedEventArgs e) => EditEvent(null);
+    private void DeleteSelected_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedTasksList.SelectedItem is not CalendarEntry entry) return;
+        string name = entry.Title;
+        if (MessageBox.Show($"Удалить «{name}»?", "Подтверждение", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        if (entry.Task != null) _data.Tasks.Remove(entry.Task);
+        if (entry.Event != null) _data.Events.Remove(entry.Event);
+        _save(); _refresh(); BuildCalendar(); UpdateSelectedTasks();
+    }
+    private void MoveSelected_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedTasksList.SelectedItem is not CalendarEntry entry) { MessageBox.Show("Сначала выберите задачу или событие в списке."); return; }
+        if (entry.Task != null)
         {
-            // Получаем сегодняшнюю дату
-            DateTime today = DateTime.Today;
-
-            // Переключаем календарь на текущий месяц
-            CurrentMonth = new DateTime(today.Year, today.Month, 1);
-
-            // Выбираем сегодняшний день
-            SelectedDate = today;
-            DateNavigationPicker.SelectedDate = DateTime.Today;
-
-            // Перестраиваем календарь
-            BuildCalendar();
-
-            // Обновляем список задач
-            UpdateSelectedTasks();
+            var task = entry.Task;
+            var oldDate = (task.StartDate ?? task.Deadline ?? SelectedDate).Date;
+            var shift = SelectedDate.Date - oldDate;
+            if (task.StartDate.HasValue) task.StartDate = task.StartDate.Value.AddDays(shift.TotalDays);
+            if (task.Deadline.HasValue) task.Deadline = task.Deadline.Value.AddDays(shift.TotalDays);
+            if (!task.StartDate.HasValue && !task.Deadline.HasValue) task.Deadline = SelectedDate;
         }
-        private void DateNavigationPicker_SelectedDateChanged(object sender, SelectionChangedEventArgs e)
+        if (entry.Event != null)
         {
-            // Проверяем, что дата действительно выбрана
-            if (DateNavigationPicker.SelectedDate == null)
-                return;
-
-            // Получаем выбранную дату
-            DateTime selectedDate =
-                DateNavigationPicker.SelectedDate.Value.Date;
-
-            // Устанавливаем выбранный день
-            SelectedDate = selectedDate;
-
-            // Переключаем календарь на нужный месяц
-            CurrentMonth = new DateTime(
-                selectedDate.Year,
-                selectedDate.Month,
-                1);
-
-            // Обновляем заголовок и календарную сетку
-            BuildCalendar();
-
-            // Обновляем задачи выбранного дня
-            UpdateSelectedTasks();
+            var duration = entry.Event.EndDateTime - entry.Event.StartDateTime;
+            entry.Event.StartDateTime = SelectedDate.Date + entry.Event.StartDateTime.TimeOfDay;
+            entry.Event.EndDateTime = entry.Event.StartDateTime + duration;
         }
-        private void MonthMode_Click(object sender, RoutedEventArgs e)
+        _save(); _refresh(); BuildCalendar(); UpdateSelectedTasks();
+    }
+
+    private void SelectedTasksList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is ListBox list && list.SelectedItem is CalendarEntry item)
         {
-            _calendarMode = "Месяц";
-            BuildCalendar();
-            UpdateSelectedTasks();
+            if (item.Task != null) EditTask(item.Task); else if (item.Event != null) EditEvent(item.Event);
         }
+    }
 
-        private void WeekMode_Click(object sender, RoutedEventArgs e)
+    private void EditTask(TaskItem? task)
+    {
+        bool creating = task == null; task ??= new TaskItem { Id = _data.Tasks.Count == 0 ? 1 : _data.Tasks.Max(x => x.Id) + 1, Deadline = SelectedDate };
+        var title = Input("Название", task.Title); var description = Input("Описание", task.Description);
+        var deadline = new DatePicker { SelectedDate = task.Deadline ?? SelectedDate, Margin = new Thickness(5) };
+        var startDate = new DatePicker { SelectedDate = task.StartDate, Margin = new Thickness(5) };
+        var priority = new ComboBox { ItemsSource = new[] { "Низкий", "Средний", "Высокий", "Критический" }, SelectedItem = task.Priority, Margin = new Thickness(5) };
+        var status = new ComboBox { ItemsSource = new[] { "Новая", "В процессе", "Выполнена", "Отменена" }, SelectedItem = task.Status, Margin = new Thickness(5) };
+        var category = new ComboBox { ItemsSource = _data.Categories, DisplayMemberPath = "Name", SelectedItem = _data.Categories.FirstOrDefault(c => c.Id == task.CategoryId), Margin = new Thickness(5) };
+        var reminder = Input("Напоминание (дд.ММ.гггг ЧЧ:мм, необязательно)", task.ReminderAt?.ToString("dd.MM.yyyy HH:mm") ?? "");
+        var panel = DialogPanel(("Название", title), ("Описание", description), ("Дата начала", startDate), ("Срок выполнения", deadline), ("Приоритет", priority), ("Статус", status), ("Категория", category), ("Напоминание", reminder));
+        if (ShowEditor("Задача", panel))
         {
-            _calendarMode = "Неделя";
-            BuildCalendar();
-            UpdateSelectedTasks();
+            if (string.IsNullOrWhiteSpace(title.Text)) { MessageBox.Show("Введите название задачи."); return; }
+            if (!TryParseReminder(reminder.Text, out var reminderAt)) { MessageBox.Show("Напоминание должно быть в формате дд.ММ.гггг ЧЧ:мм."); return; }
+            task.Title = title.Text.Trim(); task.Description = description.Text; task.StartDate = startDate.SelectedDate; task.Deadline = deadline.SelectedDate;
+            task.Priority = priority.SelectedItem?.ToString() ?? "Средний"; task.Status = status.SelectedItem?.ToString() ?? "Новая";
+            task.CategoryId = (category.SelectedItem as Category)?.Id;
+            task.ReminderAt = reminderAt;
+            if (creating) _data.Tasks.Add(task); _save(); _refresh(); BuildCalendar(); UpdateSelectedTasks();
         }
+    }
 
-        private void DayMode_Click(object sender, RoutedEventArgs e)
+    private void EditEvent(CalendarEvent? ev)
+    {
+        bool creating = ev == null; ev ??= new CalendarEvent { Id = _data.Events.Count == 0 ? 1 : _data.Events.Max(x => x.Id) + 1, StartDateTime = SelectedDate.Date.AddHours(9), EndDateTime = SelectedDate.Date.AddHours(10) };
+        var title = Input("Название", ev.Title); var description = Input("Описание", ev.Description);
+        var date = new DatePicker { SelectedDate = ev.StartDateTime.Date, Margin = new Thickness(5) };
+        var begin = Input("Время начала (ЧЧ:ММ)", ev.StartDateTime.ToString("HH:mm")); var end = Input("Время окончания (ЧЧ:ММ)", ev.EndDateTime.ToString("HH:mm"));
+        var location = Input("Место проведения", ev.Location); var color = Input("Цвет (#RRGGBB)", ev.Color);
+        var category = new ComboBox { ItemsSource = _data.Categories, DisplayMemberPath = "Name", SelectedItem = _data.Categories.FirstOrDefault(c => c.Id == ev.CategoryId), Margin = new Thickness(5) };
+        var reminder = Input("Напоминание (дд.ММ.гггг ЧЧ:мм, необязательно)", ev.ReminderAt?.ToString("dd.MM.yyyy HH:mm") ?? "");
+        var panel = DialogPanel(("Название", title), ("Описание", description), ("Дата", date), ("Начало", begin), ("Окончание", end), ("Место", location), ("Категория", category), ("Цвет", color), ("Напоминание", reminder));
+        if (ShowEditor("Событие", panel))
         {
-            _calendarMode = "День";
-            BuildCalendar();
-            UpdateSelectedTasks();
+            if (string.IsNullOrWhiteSpace(title.Text) || date.SelectedDate == null || !TimeSpan.TryParse(begin.Text, out var b) || !TimeSpan.TryParse(end.Text, out var en) || en <= b)
+            { MessageBox.Show("Проверьте название, дату и время: окончание должно быть позже начала."); return; }
+            if (!TryParseReminder(reminder.Text, out var reminderAt)) { MessageBox.Show("Напоминание должно быть в формате дд.ММ.гггг ЧЧ:мм."); return; }
+            if (!System.Text.RegularExpressions.Regex.IsMatch(color.Text, "^#[0-9A-Fa-f]{6}$")) { MessageBox.Show("Цвет должен быть в формате #RRGGBB."); return; }
+            ev.Title = title.Text.Trim(); ev.Description = description.Text; ev.StartDateTime = date.SelectedDate.Value.Date + b; ev.EndDateTime = date.SelectedDate.Value.Date + en; ev.Location = location.Text;
+            ev.Color = color.Text; ev.CategoryId = (category.SelectedItem as Category)?.Id; ev.ReminderAt = reminderAt;
+            if (creating) _data.Events.Add(ev); _save(); _refresh(); BuildCalendar(); UpdateSelectedTasks();
         }
+    }
 
-        private void UpdateModeButtons()
-        {
-            // Сбрасываем оформление всех кнопок
-            MonthModeButton.Background = Brushes.White;
-            MonthModeButton.Foreground =
-                new SolidColorBrush(Color.FromRgb(51, 65, 85));
+    private static bool TryParseReminder(string value, out DateTime? result)
+    {
+        result = null;
+        if (string.IsNullOrWhiteSpace(value)) return true;
+        if (DateTime.TryParseExact(value.Trim(), "dd.MM.yyyy HH:mm", CultureInfo.GetCultureInfo("ru-RU"), DateTimeStyles.None, out var parsed)) { result = parsed; return true; }
+        return false;
+    }
+    private static TextBox Input(string label, string value) => new() { Text = value, MinWidth = 230, Margin = new Thickness(5), ToolTip = label };
+    private static StackPanel DialogPanel(params (string Label, FrameworkElement Control)[] fields)
+    { var p = new StackPanel { Margin = new Thickness(10) }; foreach (var f in fields) { p.Children.Add(new TextBlock { Text = f.Label, Margin = new Thickness(5,5,5,0), Foreground = new SolidColorBrush(Color.FromRgb(71,85,105)) }); p.Children.Add(f.Control); } return p; }
+    private bool ShowEditor(string title, UIElement content)
+    { var w = new Window { Title = title, Owner = Window.GetWindow(this), WindowStartupLocation = WindowStartupLocation.CenterOwner, SizeToContent = SizeToContent.WidthAndHeight, ResizeMode = ResizeMode.NoResize, Content = new DockPanel { LastChildFill = true, Children = { content } } }; var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(10) }; var ok = new Button { Content = "Сохранить", IsDefault = true, Padding = new Thickness(14,7,14,7), Margin = new Thickness(4) }; var cancel = new Button { Content = "Отмена", IsCancel = true, Padding = new Thickness(14,7,14,7), Margin = new Thickness(4) }; ok.Click += (_,_) => w.DialogResult = true; buttons.Children.Add(ok); buttons.Children.Add(cancel); DockPanel.SetDock(buttons,Dock.Bottom); ((DockPanel)w.Content).Children.Add(buttons); return w.ShowDialog() == true; }
 
-            WeekModeButton.Background = Brushes.White;
-            WeekModeButton.Foreground =
-                new SolidColorBrush(Color.FromRgb(51, 65, 85));
-
-            DayModeButton.Background = Brushes.White;
-            DayModeButton.Foreground =
-                new SolidColorBrush(Color.FromRgb(51, 65, 85));
-
-            // Выделяем активный режим
-            Button activeButton = _calendarMode switch
-            {
-                "Месяц" => MonthModeButton,
-                "Неделя" => WeekModeButton,
-                "День" => DayModeButton,
-                _ => MonthModeButton
-            };
-
-            activeButton.Background =
-                new SolidColorBrush(Color.FromRgb(79, 70, 229));
-
-            activeButton.Foreground = Brushes.White;
-        }
-        private void SelectedTasksList_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
-        {
-            // Получаем выбранную задачу
-            if (sender is not ListBox listBox)
-                return;
-
-            if (listBox.SelectedItem is not TaskItem selectedTask)
-                return;
-
-            // Открываем окно редактирования
-            EditTaskWindow editWindow = new EditTaskWindow(selectedTask);
-
-            // Устанавливаем текущее окно владельцем
-            editWindow.Owner = this;
-
-            // Показываем окно
-            bool? result = editWindow.ShowDialog();
-
-            // Обновляем календарь после закрытия окна
-            if (result == true)
-            {
-                BuildCalendar();
-                UpdateSelectedTasks();
-            }
-        }
+    public sealed class CalendarEntry
+    {
+        public TaskItem? Task { get; } public CalendarEvent? Event { get; }
+        private readonly Action _changed;
+        public CalendarEntry(TaskItem? task, CalendarEvent? ev, Action changed) { Task = task; Event = ev; _changed = changed; }
+        public bool IsTask => Task != null;
+        public bool IsCompleted { get => Task?.IsCompleted ?? false; set { if (Task != null && Task.IsCompleted != value) { Task.IsCompleted = value; _changed(); } } }
+        public string Title => Task?.Title ?? Event?.Title ?? "";
+        public string Detail => Task != null ? (Task.DeadlineStatusText + " · " + Task.Description) : $"{Event!.StartDateTime:HH:mm}–{Event.EndDateTime:HH:mm} · {Event.Location}";
+        public string Badge => Task?.Priority ?? "Событие";
+        public DateTime SortTime => Task?.StartDate ?? Task?.Deadline ?? Event?.StartDateTime ?? DateTime.MaxValue;
     }
 }
