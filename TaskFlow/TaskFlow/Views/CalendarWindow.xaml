@@ -217,12 +217,12 @@
             <TextBlock Text="Сб"
                        HorizontalAlignment="Center"
                        FontWeight="SemiBold"
-                       Foreground="#64748B"/>
+                       Foreground="#DC5A64"/>
 
             <TextBlock Text="Вс"
                        HorizontalAlignment="Center"
                        FontWeight="SemiBold"
-                       Foreground="#64748B"/>
+                       Foreground="#DC5A64"/>
 
         </UniformGrid>
 

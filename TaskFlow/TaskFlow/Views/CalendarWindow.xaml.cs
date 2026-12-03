@@ -51,8 +51,17 @@ public partial class CalendarWindow : UserControl
         if (_calendarMode == "Месяц")
         {
             startDate = new DateTime(CurrentMonth.Year, CurrentMonth.Month, 1);
-            startDate = startDate.AddDays(-((int)startDate.DayOfWeek + 6) % 7);
-            cellCount = 42; CalendarGrid.Columns = 7; CalendarGrid.Rows = 6;
+            int monthOffset = ((int)startDate.DayOfWeek + 6) % 7;
+            int daysInMonth = DateTime.DaysInMonth(CurrentMonth.Year, CurrentMonth.Month);
+            int usedCells = monthOffset + daysInMonth;
+            int monthRows = (usedCells + 6) / 7;
+
+            // Показываем только недели, в которых есть дни выбранного месяца.
+            // Дни соседних месяцев не выводятся: свободные ячейки остаются пустыми.
+            startDate = startDate.AddDays(-monthOffset);
+            cellCount = monthRows * 7;
+            CalendarGrid.Columns = 7;
+            CalendarGrid.Rows = monthRows;
             WeekdayHeader.Visibility = Visibility.Visible;
             MonthTitle.Text = culture.TextInfo.ToTitleCase(CurrentMonth.ToString("MMMM yyyy", culture));
         }
@@ -79,6 +88,19 @@ public partial class CalendarWindow : UserControl
         for (int i = 0; i < cellCount; i++)
         {
             DateTime date = startDate.AddDays(i);
+
+            if (_calendarMode == "Месяц" &&
+                (date.Month != CurrentMonth.Month || date.Year != CurrentMonth.Year))
+            {
+                CalendarGrid.Children.Add(new Border
+                {
+                    Margin = new Thickness(3),
+                    Background = Brushes.Transparent,
+                    IsHitTestVisible = false
+                });
+                continue;
+            }
+
             var tasks = _data.Tasks.Where(t => TaskMatchesDate(t, date)).ToList();
             var events = _data.Events.Where(e => e.StartDateTime.Date <= date.Date && e.EndDateTime.Date >= date.Date).ToList();
             bool today = date.Date == DateTime.Today;
@@ -90,12 +112,25 @@ public partial class CalendarWindow : UserControl
                 BorderBrush = new SolidColorBrush(Color.FromRgb(226,232,240)), Background = Brushes.White,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch
             };
-            if (_calendarMode == "Месяц" && (date.Month != CurrentMonth.Month || date.Year != CurrentMonth.Year))
-                button.Background = new SolidColorBrush(Color.FromRgb(248,250,252));
+            bool isWeekend = date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
+            if (_calendarMode == "Месяц" && isWeekend)
+                button.Background = new SolidColorBrush(Color.FromRgb(255,247,247));
             if (today) { button.Background = new SolidColorBrush(Color.FromRgb(239,246,255)); button.BorderBrush = new SolidColorBrush(Color.FromRgb(147,197,253)); }
             if (selected) { button.Background = new SolidColorBrush(Color.FromRgb(245,243,255)); button.BorderBrush = new SolidColorBrush(Color.FromRgb(196,181,253)); }
+
             var content = new StackPanel { Orientation = _calendarMode == "Список" ? Orientation.Horizontal : Orientation.Vertical, HorizontalAlignment = HorizontalAlignment.Stretch };
-            content.Children.Add(new TextBlock { Text = date.ToString(_calendarMode == "Список" ? "ddd, dd.MM.yyyy" : "d", culture), FontSize = 14, FontWeight = FontWeights.SemiBold, HorizontalAlignment = _calendarMode == "Список" ? HorizontalAlignment.Left : HorizontalAlignment.Center, Width = _calendarMode == "Список" ? 125 : double.NaN });
+            var dayNumber = new TextBlock
+            {
+                Text = date.ToString(_calendarMode == "Список" ? "ddd, dd.MM.yyyy" : "d", culture),
+                FontSize = 14,
+                FontWeight = FontWeights.SemiBold,
+                HorizontalAlignment = _calendarMode == "Список" ? HorizontalAlignment.Left : HorizontalAlignment.Center,
+                Width = _calendarMode == "Список" ? 125 : double.NaN,
+                Foreground = isWeekend ? new SolidColorBrush(Color.FromRgb(220,90,100)) : new SolidColorBrush(Color.FromRgb(30,41,59))
+            };
+            if (selected) dayNumber.Foreground = new SolidColorBrush(Color.FromRgb(55,48,163));
+            else if (today) dayNumber.Foreground = new SolidColorBrush(Color.FromRgb(37,99,235));
+            content.Children.Add(dayNumber);
             if (tasks.Count + events.Count > 0)
             {
                 content.Children.Add(new TextBlock { Text = $"Задач: {tasks.Count} · Событий: {events.Count}", FontSize = 10, Foreground = new SolidColorBrush(Color.FromRgb(71,85,105)), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(2) });
