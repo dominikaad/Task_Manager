@@ -270,12 +270,14 @@ public partial class CalendarWindow : UserControl
         var priority = new ComboBox { ItemsSource = new[] { "Низкий", "Средний", "Высокий", "Критический" }, SelectedItem = task.Priority, Margin = new Thickness(5) };
         var status = new ComboBox { ItemsSource = new[] { "Новая", "В процессе", "Выполнена", "Отменена" }, SelectedItem = task.Status, Margin = new Thickness(5) };
         var category = new ComboBox { ItemsSource = _data.Categories, DisplayMemberPath = "Name", SelectedItem = _data.Categories.FirstOrDefault(c => c.Id == task.CategoryId), Margin = new Thickness(5) };
-        var reminder = Input("Напоминание (дд.ММ.гггг ЧЧ:мм, необязательно)", task.ReminderAt?.ToString("dd.MM.yyyy HH:mm") ?? "");
-        var panel = DialogPanel(("Название", title), ("Описание", description), ("Дата начала", startDate), ("Срок выполнения", deadline), ("Приоритет", priority), ("Статус", status), ("Категория", category), ("Напоминание", reminder));
+        var reminder = new ReminderPicker(task.ReminderAt, task.Deadline ?? SelectedDate);
+        var panel = DialogPanel(("Название", title), ("Описание", description), ("Дата начала", startDate), ("Срок выполнения", deadline), ("Приоритет", priority), ("Статус", status), ("Категория", category), ("", reminder));
         if (ShowEditor("Задача", panel))
         {
             if (string.IsNullOrWhiteSpace(title.Text)) { MessageBox.Show("Введите название задачи."); return; }
-            if (!TryParseReminder(reminder.Text, out var reminderAt)) { MessageBox.Show("Напоминание должно быть в формате дд.ММ.гггг ЧЧ:мм."); return; }
+            if (!reminder.TryGetValue(out var reminderAt, out var reminderError)) { MessageBox.Show(reminderError, "Некорректное напоминание", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+            if (!reminderAt.HasValue && deadline.SelectedDate.HasValue && _data.Settings.DefaultReminderMinutes > 0)
+                reminderAt = deadline.SelectedDate.Value.Date.AddHours(9).AddMinutes(-_data.Settings.DefaultReminderMinutes);
             task.Title = title.Text.Trim(); task.Description = description.Text; task.StartDate = startDate.SelectedDate; task.Deadline = deadline.SelectedDate;
             task.Priority = priority.SelectedItem?.ToString() ?? "Средний"; task.Status = status.SelectedItem?.ToString() ?? "Новая";
             task.CategoryId = (category.SelectedItem as Category)?.Id;
@@ -292,13 +294,15 @@ public partial class CalendarWindow : UserControl
         var begin = Input("Время начала (ЧЧ:ММ)", ev.StartDateTime.ToString("HH:mm")); var end = Input("Время окончания (ЧЧ:ММ)", ev.EndDateTime.ToString("HH:mm"));
         var location = Input("Место проведения", ev.Location); var color = Input("Цвет (#RRGGBB)", ev.Color);
         var category = new ComboBox { ItemsSource = _data.Categories, DisplayMemberPath = "Name", SelectedItem = _data.Categories.FirstOrDefault(c => c.Id == ev.CategoryId), Margin = new Thickness(5) };
-        var reminder = Input("Напоминание (дд.ММ.гггг ЧЧ:мм, необязательно)", ev.ReminderAt?.ToString("dd.MM.yyyy HH:mm") ?? "");
-        var panel = DialogPanel(("Название", title), ("Описание", description), ("Дата", date), ("Начало", begin), ("Окончание", end), ("Место", location), ("Категория", category), ("Цвет", color), ("Напоминание", reminder));
+        var reminder = new ReminderPicker(ev.ReminderAt, ev.StartDateTime.Date);
+        var panel = DialogPanel(("Название", title), ("Описание", description), ("Дата", date), ("Начало", begin), ("Окончание", end), ("Место", location), ("Категория", category), ("Цвет", color), ("", reminder));
         if (ShowEditor("Событие", panel))
         {
             if (string.IsNullOrWhiteSpace(title.Text) || date.SelectedDate == null || !TimeSpan.TryParse(begin.Text, out var b) || !TimeSpan.TryParse(end.Text, out var en) || en <= b)
             { MessageBox.Show("Проверьте название, дату и время: окончание должно быть позже начала."); return; }
-            if (!TryParseReminder(reminder.Text, out var reminderAt)) { MessageBox.Show("Напоминание должно быть в формате дд.ММ.гггг ЧЧ:мм."); return; }
+            if (!reminder.TryGetValue(out var reminderAt, out var reminderError)) { MessageBox.Show(reminderError, "Некорректное напоминание", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+            if (!reminderAt.HasValue && _data.Settings.DefaultReminderMinutes > 0)
+                reminderAt = (date.SelectedDate.Value.Date + b).AddMinutes(-_data.Settings.DefaultReminderMinutes);
             if (!System.Text.RegularExpressions.Regex.IsMatch(color.Text, "^#[0-9A-Fa-f]{6}$")) { MessageBox.Show("Цвет должен быть в формате #RRGGBB."); return; }
             ev.Title = title.Text.Trim(); ev.Description = description.Text; ev.StartDateTime = date.SelectedDate.Value.Date + b; ev.EndDateTime = date.SelectedDate.Value.Date + en; ev.Location = location.Text;
             ev.Color = color.Text; ev.CategoryId = (category.SelectedItem as Category)?.Id; ev.ReminderAt = reminderAt;
@@ -306,13 +310,6 @@ public partial class CalendarWindow : UserControl
         }
     }
 
-    private static bool TryParseReminder(string value, out DateTime? result)
-    {
-        result = null;
-        if (string.IsNullOrWhiteSpace(value)) return true;
-        if (DateTime.TryParseExact(value.Trim(), "dd.MM.yyyy HH:mm", CultureInfo.GetCultureInfo("ru-RU"), DateTimeStyles.None, out var parsed)) { result = parsed; return true; }
-        return false;
-    }
     private static TextBox Input(string label, string value) => new() { Text = value, MinWidth = 230, Margin = new Thickness(5), ToolTip = label };
     private static StackPanel DialogPanel(params (string Label, FrameworkElement Control)[] fields)
     { var p = new StackPanel { Margin = new Thickness(10) }; foreach (var f in fields) { p.Children.Add(new TextBlock { Text = f.Label, Margin = new Thickness(5,5,5,0), Foreground = new SolidColorBrush(Color.FromRgb(71,85,105)) }); p.Children.Add(f.Control); } return p; }
