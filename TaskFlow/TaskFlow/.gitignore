@@ -1,0 +1,8 @@
+bin/
+obj/
+.vs/
+*.user
+*.suo
+Database/taskflow.db
+Database/taskflow.db-wal
+Database/taskflow.db-shm

@@ -18,6 +18,7 @@ public class TaskItem : INotifyPropertyChanged
     private DateTime? _reminderAt;
 
     public int Id { get; set; }
+    public long UserId { get; set; }
     public string Title { get => _title; set { _title = value; Changed(); } }
     public string Description { get => _description; set { _description = value; Changed(); } }
     public string Priority { get => _priority; set { _priority = value; Changed(); } }
