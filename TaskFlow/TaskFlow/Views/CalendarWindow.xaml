@@ -3,7 +3,13 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Background="#F8FAFC">
 
-    <Grid Margin="25">
+    <UserControl.Resources>
+        <SolidColorBrush x:Key="CalendarItemBackground" Color="#F8FAFC"/>
+        <SolidColorBrush x:Key="CalendarItemForeground" Color="#334155"/>
+        <SolidColorBrush x:Key="CalendarItemMutedForeground" Color="#64748B"/>
+    </UserControl.Resources>
+
+    <Grid x:Name="CalendarRoot" Margin="25" Background="#F8FAFC">
 
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -287,7 +293,7 @@
 
                 <ListBox.ItemTemplate>
                     <DataTemplate>
-                        <Border Padding="8" Margin="0,2" Background="#F8FAFC" CornerRadius="6">
+                        <Border Padding="8" Margin="0,2" Background="{DynamicResource CalendarItemBackground}" CornerRadius="6">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto"/>
@@ -301,8 +307,8 @@
                                           Margin="0,0,10,0"
                                           Cursor="Hand"/>
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                    <TextBlock Text="{Binding Title}" FontSize="14" Foreground="#334155"/>
-                                    <TextBlock Text="{Binding Detail}" FontSize="11" Foreground="#64748B"/>
+                                    <TextBlock Text="{Binding Title}" FontSize="14" Foreground="{DynamicResource CalendarItemForeground}"/>
+                                    <TextBlock Text="{Binding Detail}" FontSize="11" Foreground="{DynamicResource CalendarItemMutedForeground}"/>
                                 </StackPanel>
                                 <TextBlock Grid.Column="2" Text="{Binding Badge}" FontSize="12"
                                            Foreground="#6366F1" VerticalAlignment="Center" Margin="10,0,0,0"/>

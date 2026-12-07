@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
@@ -16,6 +16,7 @@ namespace TaskFlow;
 public partial class MainWindow : Window
 {
  private readonly AppData _data;
+ private readonly AuthenticatedUser _currentUser;
  private readonly ContentControl _pageHost = new();
  private readonly Dictionary<string, UIElement> _pages = new();
  private StackPanel? _taskCardsPanel;
@@ -42,15 +43,19 @@ public partial class MainWindow : Window
  private readonly TextBlock _dashboard = new() { FontSize=16, TextWrapping=TextWrapping.Wrap, Margin=new Thickness(12) };
  private readonly TextBlock _statistics = new() { FontSize=16, TextWrapping=TextWrapping.Wrap, Margin=new Thickness(12) };
  private readonly TextBox _userName = new() { Width=250 };
- private readonly ComboBox _theme = Combo(new[]{"Светлая","Тёмная"});
- private readonly TextBox _reminderMinutes = new() { Width=100 };
- private readonly ComboBox _dateFormat = Combo(new[]{"dd.MM.yyyy","yyyy-MM-dd","MM/dd/yyyy"});
+ private readonly TextBox _reminderMinutes = new() { Width=120 };
+ private readonly PasswordBox _currentPassword = new() { Width=260, Margin=new Thickness(4) };
+ private readonly PasswordBox _newPassword = new() { Width=260, Margin=new Thickness(4) };
+ private readonly PasswordBox _confirmNewPassword = new() { Width=260, Margin=new Thickness(4) };
  private readonly DispatcherTimer _timer = new() { Interval=TimeSpan.FromSeconds(30) };
 
- public MainWindow()
+ public MainWindow(AuthenticatedUser user)
  {
+  _currentUser = user;
   InitializeComponent();
   _data = TaskStorageService.Load();
+  _data.Settings.UserName = _currentUser.Username;
+  Title = $"TaskFlow — {_currentUser.Username}";
   if (_data.Categories.Count==0) _data.Categories.AddRange(new[]{new Category{Id=1,Name="Работа",Color="#6366F1"},new Category{Id=2,Name="Учёба",Color="#0EA5E9"},new Category{Id=3,Name="Личное",Color="#16A34A"},new Category{Id=4,Name="Спорт",Color="#F97316"},new Category{Id=5,Name="Отдых",Color="#A855F7"}});
   if (_data.Tasks.Count==0 && _data.Events.Count==0) { _data.Tasks.Add(new TaskItem{Id=NextTaskId(),Title="Познакомиться с TaskFlow",Priority="Средний",Deadline=DateTime.Today.AddDays(1)}); Save(); }
   BuildShell(); RefreshAll();
@@ -174,14 +179,76 @@ public partial class MainWindow : Window
  private UIElement BuildStatistics(){var p=Page("Статистика продуктивности");p.Children.Add(_statistics);p.Children.Add(Btn("Обновить статистику",(_,_)=>RefreshStatistics()));return p;}
  private UIElement BuildSettings()
  {
-  var p=Page("Настройки приложения");p.Children.Add(new TextBlock{Text="Имя пользователя",Margin=new Thickness(6)});p.Children.Add(_userName);p.Children.Add(new TextBlock{Text="Тема оформления",Margin=new Thickness(6)});p.Children.Add(_theme);p.Children.Add(new TextBlock{Text="Формат даты",Margin=new Thickness(6)});p.Children.Add(_dateFormat);p.Children.Add(new TextBlock{Text="Напоминать за (минут)",Margin=new Thickness(6)});p.Children.Add(_reminderMinutes);p.Children.Add(Btn("Сохранить настройки",(_,_)=>{_data.Settings.UserName=string.IsNullOrWhiteSpace(_userName.Text)?"Пользователь":_userName.Text.Trim();_data.Settings.Theme=_theme.SelectedItem?.ToString()??"Светлая";_data.Settings.DateFormat=_dateFormat.SelectedItem?.ToString()??"dd.MM.yyyy";if(int.TryParse(_reminderMinutes.Text,out int m)&&m>=0&&m<=10080)_data.Settings.DefaultReminderMinutes=m;ApplyTheme();Save();MessageBox.Show("Настройки сохранены.");}));return p;
+  var p=Page("Настройки аккаунта");
+  p.Children.Add(new TextBlock{Text="Изменение имени",FontSize=19,FontWeight=FontWeights.SemiBold,Margin=new Thickness(6,12,6,6)});
+  p.Children.Add(new TextBlock{Text="Новое имя пользователя",Margin=new Thickness(6,4,6,2)});
+  _userName.Text=_currentUser.Username;
+  p.Children.Add(_userName);
+  p.Children.Add(Btn("Сохранить имя",(_,_)=>SaveUsername()));
+
+  p.Children.Add(new Separator{Margin=new Thickness(6,18,6,12)});
+  p.Children.Add(new TextBlock{Text="Изменение пароля",FontSize=19,FontWeight=FontWeights.SemiBold,Margin=new Thickness(6,4,6,6)});
+  p.Children.Add(new TextBlock{Text="Текущий пароль",Margin=new Thickness(6,4,6,2)});p.Children.Add(_currentPassword);
+  p.Children.Add(new TextBlock{Text="Новый пароль (не менее 8 символов)",Margin=new Thickness(6,4,6,2)});p.Children.Add(_newPassword);
+  p.Children.Add(new TextBlock{Text="Повторите новый пароль",Margin=new Thickness(6,4,6,2)});p.Children.Add(_confirmNewPassword);
+  p.Children.Add(Btn("Изменить пароль",(_,_)=>ChangePassword()));
+
+  p.Children.Add(new Separator{Margin=new Thickness(6,18,6,12)});
+  p.Children.Add(new TextBlock{Text="Напоминания",FontSize=19,FontWeight=FontWeights.SemiBold,Margin=new Thickness(6,4,6,6)});
+  p.Children.Add(new TextBlock{Text="За сколько минут до срока показывать напоминание (0 — отключить автоматические напоминания)",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(6,4,6,2)});
+  p.Children.Add(_reminderMinutes);
+  p.Children.Add(Btn("Сохранить настройки напоминаний",(_,_)=>SaveReminderSettings()));
+  return p;
+ }
+
+ private void SaveUsername()
+ {
+  string newName=_userName.Text.Trim();
+  if(!AccountStorageService.TryChangeUsername(_currentUser.Id,newName,out var error))
+  {
+   MessageBox.Show(string.IsNullOrEmpty(error)?"Не удалось изменить имя пользователя.":error,"Настройки",MessageBoxButton.OK,MessageBoxImage.Warning);
+   return;
+  }
+  _currentUser.Username=newName;
+  _data.Settings.UserName=newName;
+  Title=$"TaskFlow — {newName}";
+  Save();RefreshDashboard();
+  MessageBox.Show("Имя пользователя изменено.","Настройки",MessageBoxButton.OK,MessageBoxImage.Information);
+ }
+
+ private void ChangePassword()
+ {
+  if(_newPassword.Password!=_confirmNewPassword.Password)
+  {
+   MessageBox.Show("Новый пароль и подтверждение не совпадают.","Настройки",MessageBoxButton.OK,MessageBoxImage.Warning);
+   return;
+  }
+  if(!AccountStorageService.TryChangePassword(_currentUser.Id,_currentPassword.Password,_newPassword.Password,out var error))
+  {
+   MessageBox.Show(error,"Изменение пароля",MessageBoxButton.OK,MessageBoxImage.Warning);
+   return;
+  }
+  _currentPassword.Clear();_newPassword.Clear();_confirmNewPassword.Clear();
+  MessageBox.Show("Пароль успешно изменён.","Настройки",MessageBoxButton.OK,MessageBoxImage.Information);
+ }
+
+ private void SaveReminderSettings()
+ {
+  if(!int.TryParse(_reminderMinutes.Text,out int minutes)||minutes<0||minutes>10080)
+  {
+   MessageBox.Show("Укажите число от 0 до 10080 минут.","Настройки напоминаний",MessageBoxButton.OK,MessageBoxImage.Warning);
+   return;
+  }
+  _data.Settings.DefaultReminderMinutes=minutes;
+  Save();
+  MessageBox.Show("Настройки напоминаний сохранены.","Настройки",MessageBoxButton.OK,MessageBoxImage.Information);
  }
  private int NextTaskId()=>_data.Tasks.Count==0?1:_data.Tasks.Max(x=>x.Id)+1;
  private int NextEventId()=>_data.Events.Count==0?1:_data.Events.Max(x=>x.Id)+1;
  private int NextCategoryId()=>_data.Categories.Count==0?1:_data.Categories.Max(x=>x.Id)+1;
  private void Save(){try{TaskStorageService.Save(_data);}catch(Exception ex){MessageBox.Show("Не удалось сохранить данные: "+ex.Message,"TaskFlow",MessageBoxButton.OK,MessageBoxImage.Error);}}
  private string CategoryName(int? id)=>_data.Categories.FirstOrDefault(c=>c.Id==id)?.Name??"Без категории";
- private void RefreshAll(){RefreshTasks();RefreshEvents();RefreshCalendar();RefreshCategories();RefreshReminders();RefreshDashboard();RefreshStatistics();_userName.Text=_data.Settings.UserName;_theme.SelectedItem=_data.Settings.Theme;_dateFormat.SelectedItem=_data.Settings.DateFormat;_reminderMinutes.Text=_data.Settings.DefaultReminderMinutes.ToString();ApplyTheme();}
+ private void RefreshAll(){RefreshTasks();RefreshEvents();RefreshCalendar();RefreshCategories();RefreshReminders();RefreshDashboard();RefreshStatistics();_userName.Text=_currentUser.Username;_reminderMinutes.Text=_data.Settings.DefaultReminderMinutes.ToString();ApplyTheme();}
  private void RefreshTasks()
  {
   IEnumerable<TaskItem> q=_data.Tasks;
@@ -234,7 +301,15 @@ public partial class MainWindow : Window
  private void RefreshReminders(){_remindersGrid.ItemsSource=null;_remindersGrid.ItemsSource=_data.Notifications.OrderByDescending(n=>n.CreatedAt).ToList();_remindersGrid.Columns.Clear();_remindersGrid.AutoGenerateColumns=false;AddCol(_remindersGrid,"Заголовок","Title");AddCol(_remindersGrid,"Сообщение","Message");AddCol(_remindersGrid,"Создано","CreatedAt");AddCol(_remindersGrid,"Прочитано","IsRead");}
  private void RefreshDashboard(){int active=_data.Tasks.Count(t=>!t.IsCompleted&&t.Status!="Отменена"),done=_data.Tasks.Count(t=>t.IsCompleted),late=_data.Tasks.Count(t=>t.IsOverdue);var today=_data.Tasks.Where(t=>t.Deadline?.Date==DateTime.Today&&!t.IsCompleted).ToList();var ev=_data.Events.Where(e=>e.StartDateTime>=DateTime.Now).OrderBy(e=>e.StartDateTime).Take(5).ToList();_dashboard.Text=$"Здравствуйте, {_data.Settings.UserName}!\n\nАктивных задач: {active}     Выполнено: {done}     Просрочено: {late}\n\nЗадачи на сегодня:\n"+(today.Count==0?"На сегодня задач нет.":string.Join("\n",today.Select(t=>"• "+t.Title)))+"\n\nБлижайшие события:\n"+(ev.Count==0?"Предстоящих событий нет.":string.Join("\n",ev.Select(e=>$"• {e.StartDateTime:dd.MM HH:mm} — {e.Title}")));}
  private void RefreshStatistics(){int total=_data.Tasks.Count,done=_data.Tasks.Count(t=>t.IsCompleted),active=_data.Tasks.Count(t=>!t.IsCompleted&&t.Status!="Отменена"),late=_data.Tasks.Count(t=>t.IsOverdue);double pct=total==0?0:done*100.0/total;var byCat=_data.Tasks.GroupBy(t=>CategoryName(t.CategoryId)).Select(g=>$"• {g.Key}: {g.Count()}");_statistics.Text=$"Всего задач: {total}\nВыполнено: {done}\nАктивных: {active}\nПросрочено: {late}\nПроцент выполнения: {pct:0.0}%\n\nРаспределение по категориям:\n"+(byCat.Any()?string.Join("\n",byCat):"Пока нет данных.")+$"\n\nВыполнено / не выполнено: {done} / {total-done}";}
- private void ApplyTheme(){bool dark=_data.Settings.Theme=="Тёмная";Background=dark?new SolidColorBrush(Color.FromRgb(15,23,42)):new SolidColorBrush(Color.FromRgb(244,246,250));}
+ private void ApplyTheme()
+ {
+  bool dark = _data.Settings.Theme == "Тёмная";
+  Background = new SolidColorBrush(dark ? ThemeStyler.DarkBackground : Color.FromRgb(244,246,250));
+  Root.Background = Background;
+  ThemeStyler.Apply(Root, dark);
+  if (_pages.TryGetValue("Календарь", out var calendarPage) && calendarPage is CalendarWindow calendar)
+   calendar.ApplyTheme(dark);
+ }
  private void EditTask(TaskItem? task,DateTime? defaultDate=null)
  {
   var title=Field("Название",task?.Title??"");var desc=Field("Описание",task?.Description??"",true);var priority=Combo(new[]{"Низкий","Средний","Высокий","Критический"});priority.SelectedItem=task?.Priority??"Средний";var status=Combo(new[]{"Новая","В процессе","Выполнена","Отменена"});status.SelectedItem=task?.Status??"Новая";var due=new DatePicker{SelectedDate=task?.Deadline??defaultDate,Margin=new Thickness(4)};var start=new DatePicker{SelectedDate=task?.StartDate,Margin=new Thickness(4)};var cat=Combo(new[]{"Без категории"}.Concat(_data.Categories.Select(c=>c.Name)));cat.SelectedItem=CategoryName(task?.CategoryId);var reminder=new ReminderPicker(task?.ReminderAt, task?.Deadline ?? defaultDate);
@@ -251,7 +326,7 @@ public partial class MainWindow : Window
  }
  private static TextBox Field(string label,string value,bool multiline=false)=>new(){Text=value,Width=320,Height=multiline?65:30,AcceptsReturn=multiline,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(4)};
  private static StackPanel DialogPanel(params (string,Control)[] fields){var p=new StackPanel{Margin=new Thickness(12)};foreach(var f in fields){p.Children.Add(new TextBlock{Text=f.Item1,Margin=new Thickness(4,5,4,0)});p.Children.Add(f.Item2);}return p;}
- private bool ShowDialog(string title,UIElement content){var w=new Window{Title=title,Owner=this,Width=430,SizeToContent=SizeToContent.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner,ResizeMode=ResizeMode.NoResize,Content=new StackPanel{Children={new ScrollViewer{MaxHeight=650,Content=content},new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Children={}}}}};var root=(StackPanel)w.Content;var buttons=(StackPanel)root.Children[1];var ok=new Button{Content="Сохранить",Padding=new Thickness(14,7,14,7),Margin=new Thickness(6)};var cancel=new Button{Content="Отмена",Padding=new Thickness(14,7,14,7),Margin=new Thickness(6)};ok.Click+=(_,_)=>w.DialogResult=true;cancel.Click+=(_,_)=>w.DialogResult=false;buttons.Children.Add(cancel);buttons.Children.Add(ok);return w.ShowDialog()==true;}
+ private bool ShowDialog(string title,UIElement content){var w=new Window{Title=title,Owner=this,Width=430,SizeToContent=SizeToContent.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner,ResizeMode=ResizeMode.NoResize,Content=new StackPanel{Children={new ScrollViewer{MaxHeight=650,Content=content},new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Children={}}}}};ThemeStyler.Apply(w, _data.Settings.Theme == "Тёмная");var root=(StackPanel)w.Content;var buttons=(StackPanel)root.Children[1];var ok=new Button{Content="Сохранить",Padding=new Thickness(14,7,14,7),Margin=new Thickness(6)};var cancel=new Button{Content="Отмена",Padding=new Thickness(14,7,14,7),Margin=new Thickness(6)};ok.Click+=(_,_)=>w.DialogResult=true;cancel.Click+=(_,_)=>w.DialogResult=false;buttons.Children.Add(cancel);buttons.Children.Add(ok);ThemeStyler.Apply(w, _data.Settings.Theme == "Тёмная");return w.ShowDialog()==true;}
  private void DeleteTask(){if(_tasksGrid.SelectedItem is not TaskItem t)return;if(MessageBox.Show($"Удалить задачу «{t.Title}»?","Удаление",MessageBoxButton.YesNo)==MessageBoxResult.Yes){_data.Tasks.Remove(t);Save();RefreshAll();}}
  private void SetTaskStatus(string status){if(_tasksGrid.SelectedItem is not TaskItem t)return;t.Status=status;Save();RefreshAll();}
  private void DeleteEvent(){if(_eventsGrid.SelectedItem is CalendarEvent e&&MessageBox.Show($"Удалить событие «{e.Title}»?","Удаление",MessageBoxButton.YesNo)==MessageBoxResult.Yes){_data.Events.Remove(e);Save();RefreshAll();}}

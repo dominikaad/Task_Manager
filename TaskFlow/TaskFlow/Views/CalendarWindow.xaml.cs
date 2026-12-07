@@ -21,6 +21,7 @@ public partial class CalendarWindow : UserControl
     private DateTime CurrentMonth;
     private DateTime SelectedDate;
     private string _calendarMode = "Месяц";
+    private bool _isDark;
 
     public CalendarWindow(AppData data, Action save, Action refresh)
     {
@@ -38,6 +39,20 @@ public partial class CalendarWindow : UserControl
 
     public void RefreshView()
     {
+        BuildCalendar();
+        UpdateSelectedTasks();
+    }
+
+    public void ApplyTheme(bool dark)
+    {
+        _isDark = dark;
+        var background = dark ? ThemeStyler.DarkBackground : Color.FromRgb(248, 250, 252);
+        Background = new SolidColorBrush(background);
+        CalendarRoot.Background = new SolidColorBrush(background);
+        Resources["CalendarItemBackground"] = new SolidColorBrush(dark ? ThemeStyler.DarkInput : Color.FromRgb(248,250,252));
+        Resources["CalendarItemForeground"] = new SolidColorBrush(dark ? ThemeStyler.DarkText : Color.FromRgb(51,65,85));
+        Resources["CalendarItemMutedForeground"] = new SolidColorBrush(dark ? ThemeStyler.DarkMuted : Color.FromRgb(100,116,139));
+        ThemeStyler.Apply(this, dark);
         BuildCalendar();
         UpdateSelectedTasks();
     }
@@ -109,14 +124,15 @@ public partial class CalendarWindow : UserControl
             {
                 Margin = new Thickness(3), Padding = new Thickness(3), MinHeight = _calendarMode == "Список" ? 42 : 70,
                 Tag = date, Cursor = Cursors.Hand, BorderThickness = new Thickness(1),
-                BorderBrush = new SolidColorBrush(Color.FromRgb(226,232,240)), Background = Brushes.White,
+                BorderBrush = new SolidColorBrush(_isDark ? ThemeStyler.DarkBorder : Color.FromRgb(226,232,240)),
+                Background = new SolidColorBrush(_isDark ? ThemeStyler.DarkSurface : Colors.White),
                 HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch
             };
             bool isWeekend = date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
             if (_calendarMode == "Месяц" && isWeekend)
-                button.Background = new SolidColorBrush(Color.FromRgb(255,247,247));
-            if (today) { button.Background = new SolidColorBrush(Color.FromRgb(239,246,255)); button.BorderBrush = new SolidColorBrush(Color.FromRgb(147,197,253)); }
-            if (selected) { button.Background = new SolidColorBrush(Color.FromRgb(245,243,255)); button.BorderBrush = new SolidColorBrush(Color.FromRgb(196,181,253)); }
+                button.Background = new SolidColorBrush(_isDark ? Color.FromRgb(74, 43, 55) : Color.FromRgb(255,247,247));
+            if (today) { button.Background = new SolidColorBrush(_isDark ? Color.FromRgb(35, 67, 100) : Color.FromRgb(239,246,255)); button.BorderBrush = new SolidColorBrush(_isDark ? Color.FromRgb(59,130,246) : Color.FromRgb(147,197,253)); }
+            if (selected) { button.Background = new SolidColorBrush(_isDark ? Color.FromRgb(67, 56, 120) : Color.FromRgb(245,243,255)); button.BorderBrush = new SolidColorBrush(_isDark ? Color.FromRgb(139,92,246) : Color.FromRgb(196,181,253)); }
 
             var content = new StackPanel { Orientation = _calendarMode == "Список" ? Orientation.Horizontal : Orientation.Vertical, HorizontalAlignment = HorizontalAlignment.Stretch };
             var dayNumber = new TextBlock
@@ -126,14 +142,14 @@ public partial class CalendarWindow : UserControl
                 FontWeight = FontWeights.SemiBold,
                 HorizontalAlignment = _calendarMode == "Список" ? HorizontalAlignment.Left : HorizontalAlignment.Center,
                 Width = _calendarMode == "Список" ? 125 : double.NaN,
-                Foreground = isWeekend ? new SolidColorBrush(Color.FromRgb(220,90,100)) : new SolidColorBrush(Color.FromRgb(30,41,59))
+                Foreground = isWeekend ? new SolidColorBrush(Color.FromRgb(220,90,100)) : new SolidColorBrush(_isDark ? ThemeStyler.DarkText : Color.FromRgb(30,41,59))
             };
-            if (selected) dayNumber.Foreground = new SolidColorBrush(Color.FromRgb(55,48,163));
-            else if (today) dayNumber.Foreground = new SolidColorBrush(Color.FromRgb(37,99,235));
+            if (selected) dayNumber.Foreground = new SolidColorBrush(_isDark ? Color.FromRgb(221,214,254) : Color.FromRgb(55,48,163));
+            else if (today) dayNumber.Foreground = new SolidColorBrush(_isDark ? Color.FromRgb(147,197,253) : Color.FromRgb(37,99,235));
             content.Children.Add(dayNumber);
             if (tasks.Count + events.Count > 0)
             {
-                content.Children.Add(new TextBlock { Text = $"Задач: {tasks.Count} · Событий: {events.Count}", FontSize = 10, Foreground = new SolidColorBrush(Color.FromRgb(71,85,105)), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(2) });
+                content.Children.Add(new TextBlock { Text = $"Задач: {tasks.Count} · Событий: {events.Count}", FontSize = 10, Foreground = new SolidColorBrush(_isDark ? ThemeStyler.DarkMuted : Color.FromRgb(71,85,105)), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(2) });
                 int maxItems = _calendarMode == "Список" ? 3 : 2;
                 foreach (var t in tasks.Take(maxItems)) content.Children.Add(new TextBlock { Text = "• " + t.Title, FontSize = 9, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = t.Title, Foreground = t.IsOverdue ? Brushes.IndianRed : GetTaskBrush(t), Margin = new Thickness(5,0,0,0) });
                 foreach (var ev in events.Take(Math.Max(0, maxItems - tasks.Take(maxItems).Count()))) content.Children.Add(new TextBlock { Text = "◆ " + ev.StartDateTime.ToString("HH:mm") + " " + ev.Title, FontSize = 9, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = ev.Title, Foreground = ParseBrush(_data.Categories.FirstOrDefault(c => c.Id == ev.CategoryId)?.Color ?? ev.Color), Margin = new Thickness(5,0,0,0) });
@@ -186,14 +202,16 @@ public partial class CalendarWindow : UserControl
     private void SetMode(string mode)
     {
         _calendarMode = mode;
-        MonthModeButton.Background = mode == "Месяц" ? new SolidColorBrush(Color.FromRgb(79,70,229)) : Brushes.White;
-        MonthModeButton.Foreground = mode == "Месяц" ? Brushes.White : new SolidColorBrush(Color.FromRgb(51,65,85));
-        WeekModeButton.Background = mode == "Неделя" ? new SolidColorBrush(Color.FromRgb(79,70,229)) : Brushes.White;
-        WeekModeButton.Foreground = mode == "Неделя" ? Brushes.White : new SolidColorBrush(Color.FromRgb(51,65,85));
-        DayModeButton.Background = mode == "День" ? new SolidColorBrush(Color.FromRgb(79,70,229)) : Brushes.White;
-        DayModeButton.Foreground = mode == "День" ? Brushes.White : new SolidColorBrush(Color.FromRgb(51,65,85));
-        ListModeButton.Background = mode == "Список" ? new SolidColorBrush(Color.FromRgb(79,70,229)) : Brushes.White;
-        ListModeButton.Foreground = mode == "Список" ? Brushes.White : new SolidColorBrush(Color.FromRgb(51,65,85));
+        var inactiveBackground = _isDark ? new SolidColorBrush(ThemeStyler.DarkInput) : Brushes.White;
+        var inactiveForeground = new SolidColorBrush(_isDark ? ThemeStyler.DarkText : Color.FromRgb(51,65,85));
+        MonthModeButton.Background = mode == "Месяц" ? new SolidColorBrush(Color.FromRgb(79,70,229)) : inactiveBackground;
+        MonthModeButton.Foreground = mode == "Месяц" ? Brushes.White : inactiveForeground;
+        WeekModeButton.Background = mode == "Неделя" ? new SolidColorBrush(Color.FromRgb(79,70,229)) : inactiveBackground;
+        WeekModeButton.Foreground = mode == "Неделя" ? Brushes.White : inactiveForeground;
+        DayModeButton.Background = mode == "День" ? new SolidColorBrush(Color.FromRgb(79,70,229)) : inactiveBackground;
+        DayModeButton.Foreground = mode == "День" ? Brushes.White : inactiveForeground;
+        ListModeButton.Background = mode == "Список" ? new SolidColorBrush(Color.FromRgb(79,70,229)) : inactiveBackground;
+        ListModeButton.Foreground = mode == "Список" ? Brushes.White : inactiveForeground;
         BuildCalendar(); UpdateSelectedTasks();
     }
 
@@ -314,7 +332,7 @@ public partial class CalendarWindow : UserControl
     private static StackPanel DialogPanel(params (string Label, FrameworkElement Control)[] fields)
     { var p = new StackPanel { Margin = new Thickness(10) }; foreach (var f in fields) { p.Children.Add(new TextBlock { Text = f.Label, Margin = new Thickness(5,5,5,0), Foreground = new SolidColorBrush(Color.FromRgb(71,85,105)) }); p.Children.Add(f.Control); } return p; }
     private bool ShowEditor(string title, UIElement content)
-    { var w = new Window { Title = title, Owner = Window.GetWindow(this), WindowStartupLocation = WindowStartupLocation.CenterOwner, SizeToContent = SizeToContent.WidthAndHeight, ResizeMode = ResizeMode.NoResize, Content = new DockPanel { LastChildFill = true, Children = { content } } }; var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(10) }; var ok = new Button { Content = "Сохранить", IsDefault = true, Padding = new Thickness(14,7,14,7), Margin = new Thickness(4) }; var cancel = new Button { Content = "Отмена", IsCancel = true, Padding = new Thickness(14,7,14,7), Margin = new Thickness(4) }; ok.Click += (_,_) => w.DialogResult = true; buttons.Children.Add(ok); buttons.Children.Add(cancel); DockPanel.SetDock(buttons,Dock.Bottom); ((DockPanel)w.Content).Children.Add(buttons); return w.ShowDialog() == true; }
+    { var w = new Window { Title = title, Owner = Window.GetWindow(this), WindowStartupLocation = WindowStartupLocation.CenterOwner, SizeToContent = SizeToContent.WidthAndHeight, ResizeMode = ResizeMode.NoResize, Content = new DockPanel { LastChildFill = true, Children = { content } } }; var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(10) }; var ok = new Button { Content = "Сохранить", IsDefault = true, Padding = new Thickness(14,7,14,7), Margin = new Thickness(4) }; var cancel = new Button { Content = "Отмена", IsCancel = true, Padding = new Thickness(14,7,14,7), Margin = new Thickness(4) }; ok.Click += (_,_) => w.DialogResult = true; buttons.Children.Add(ok); buttons.Children.Add(cancel); DockPanel.SetDock(buttons,Dock.Bottom); ((DockPanel)w.Content).Children.Add(buttons); ThemeStyler.Apply(w, _isDark); return w.ShowDialog() == true; }
 
     public sealed class CalendarEntry
     {

@@ -20,53 +20,54 @@ public class AppData
 
 public static class TaskStorageService
 {
-    // Старый JSON-файл поддерживается для переноса данных из ранних версий приложения.
-    private static string LegacyJsonPath => Path.Combine(DatabasePaths.UserDataDirectory, "taskflow.json");
-
     /// <summary>
-    /// Загружает личную БД пользователя. Если её ещё нет, сначала импортирует старый JSON,
-    /// а при его отсутствии создаёт рабочую копию демонстрационной БД.
+    /// Выбирает личную базу вошедшего пользователя. Для первого аккаунта переносит
+    /// прежнюю общую БД/JSON, если они существуют; для остальных создаёт копию seed-БД.
     /// </summary>
+    public static void InitializeForUser(long userId, bool isFirstAccount)
+    {
+        DatabasePaths.SelectUser(userId);
+        Directory.CreateDirectory(DatabasePaths.UserDataDirectory);
+        string userDatabase = DatabasePaths.UserDatabasePath;
+        if (File.Exists(userDatabase)) return;
+
+        if (isFirstAccount && File.Exists(DatabasePaths.LegacySingleUserDatabasePath))
+        {
+            File.Copy(DatabasePaths.LegacySingleUserDatabasePath, userDatabase, overwrite: false);
+        }
+        else if (isFirstAccount && File.Exists(DatabasePaths.LegacyJsonPath))
+        {
+            using (var db = new TaskFlowDbContext()) db.Database.EnsureCreated();
+            ImportLegacyJson(DatabasePaths.LegacyJsonPath);
+            return;
+        }
+        else if (File.Exists(DatabasePaths.SeedDatabasePath))
+        {
+            File.Copy(DatabasePaths.SeedDatabasePath, userDatabase, overwrite: false);
+        }
+        else
+        {
+            using var db = new TaskFlowDbContext();
+            db.Database.EnsureCreated();
+        }
+
+        using var check = new TaskFlowDbContext();
+        check.Database.EnsureCreated();
+    }
+
     public static AppData Load()
     {
-        EnsureUserDatabase();
+        if (!File.Exists(DatabasePaths.UserDatabasePath))
+            throw new InvalidOperationException("Личная база пользователя ещё не инициализирована.");
 
         using var db = new TaskFlowDbContext();
         db.Database.EnsureCreated();
-
         return ReadData(db);
     }
 
-    private static void EnsureUserDatabase()
+    private static void ImportLegacyJson(string legacyJsonPath)
     {
-        Directory.CreateDirectory(DatabasePaths.UserDataDirectory);
-
-        if (File.Exists(DatabasePaths.UserDatabasePath))
-            return; // Никогда не заменяем уже существующую пользовательскую БД.
-
-        // Если пользователь обновился со старой JSON-версии, сохраняем его данные,
-        // а не подменяем их демонстрационным набором.
-        if (File.Exists(LegacyJsonPath))
-        {
-            ImportLegacyJson();
-            return;
-        }
-
-        var seedPath = DatabasePaths.SeedDatabasePath;
-        if (File.Exists(seedPath))
-        {
-            File.Copy(seedPath, DatabasePaths.UserDatabasePath, overwrite: false);
-            return;
-        }
-
-        // Резервный сценарий для запуска без seed-файла (например, при локальной отладке).
-        using var db = new TaskFlowDbContext();
-        db.Database.EnsureCreated();
-    }
-
-    private static void ImportLegacyJson()
-    {
-        var json = File.ReadAllText(LegacyJsonPath);
+        var json = File.ReadAllText(legacyJsonPath);
         var oldData = JsonSerializer.Deserialize<AppData>(json);
 
         using var db = new TaskFlowDbContext();
@@ -97,7 +98,8 @@ public static class TaskStorageService
 
     public static void Save(AppData data)
     {
-        EnsureUserDatabase();
+        if (string.IsNullOrWhiteSpace(DatabasePaths.UserDatabasePath) || !File.Exists(DatabasePaths.UserDatabasePath))
+            throw new InvalidOperationException("Нельзя сохранить данные: личная база пользователя не выбрана.");
 
         using var db = new TaskFlowDbContext();
         db.Database.EnsureCreated();

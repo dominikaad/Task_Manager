@@ -1,0 +1,9 @@
+<Window x:Class="TaskFlow.AuthWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="TaskFlow — вход" Height="650" Width="520"
+        MinHeight="580" MinWidth="460"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="NoResize" Background="#F4F6FA">
+    <Grid x:Name="AuthRoot" />
+</Window>
