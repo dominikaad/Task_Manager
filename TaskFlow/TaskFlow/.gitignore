@@ -6,3 +6,8 @@ obj/
 Database/taskflow.db
 Database/taskflow.db-wal
 Database/taskflow.db-shm
+# Локальные и устаревшие базы данных с пользовательскими данными
+/accounts.db
+/taskflow.db
+/Users/*.db
+/Database/taskflow.seed.db

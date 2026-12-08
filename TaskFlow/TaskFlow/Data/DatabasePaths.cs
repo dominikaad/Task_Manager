@@ -7,7 +7,6 @@ namespace TaskFlow.Data;
 public static class DatabasePaths
 {
     public const string DatabaseFileName = "taskflow.db";
-    public const string SeedDatabaseFileName = "taskflow.seed.db";
     private static long? _activeUserId;
     private static string? _databasePath;
 
@@ -22,8 +21,6 @@ public static class DatabasePaths
 
     public static string DatabasePath => _databasePath ??= ResolveDatabasePath();
     public static string UserDatabasePath => DatabasePath;
-    public static string SeedDatabasePath => Path.Combine(FindProjectDirectory() ?? AppContext.BaseDirectory,
-        "Database", SeedDatabaseFileName);
     public static long ActiveUserId => _activeUserId ??
         throw new InvalidOperationException("Сначала необходимо выбрать пользователя.");
 

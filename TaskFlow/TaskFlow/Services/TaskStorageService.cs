@@ -34,8 +34,6 @@ public static class TaskStorageService
                 ImportDatabase(legacyUserDb, userId);
             else if (isFirstAccount && File.Exists(DatabasePaths.LegacySingleUserDatabasePath))
                 ImportDatabase(DatabasePaths.LegacySingleUserDatabasePath, userId);
-            else if (File.Exists(DatabasePaths.SeedDatabasePath))
-                ImportDatabase(DatabasePaths.SeedDatabasePath, userId);
         }
 
         if (GetCount(connection, "Categories", userId) == 0)
