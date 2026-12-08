@@ -1,8 +1,16 @@
-namespace TaskFlow.Models;
-
-public sealed class AuthenticatedUser
+namespace TaskFlow.Models
 {
-    public long Id { get; init; }
-    public string Username { get; set; } = string.Empty;
-    public bool IsFirstAccount { get; init; }
+    // Данные пользователя, который вошёл в приложение.
+    public class AuthenticatedUser
+    {
+        public long Id { get;
+            set;
+        }
+        public string Username { get;
+            set;
+        } = "";
+        public bool IsFirstAccount { get;
+            set;
+        }
+    }
 }

@@ -36,96 +36,96 @@ public static class ThemeStyler
             switch (element)
             {
                 case TextBlock text:
-                    if (IsNeutral(text.Foreground) && !IsWhite(text.Foreground))
-                        text.Foreground = new SolidColorBrush(IsMuted(text.Foreground) ? muted : foreground);
-                    break;
+                if (IsNeutral(text.Foreground) && !IsWhite(text.Foreground))
+                text.Foreground = new SolidColorBrush(IsMuted(text.Foreground) ? muted : foreground);
+                break;
                 case Window window:
-                    window.Background = new SolidColorBrush(background);
-                    break;
+                window.Background = new SolidColorBrush(background);
+                break;
                 case GroupBox groupBox:
-                    groupBox.Background = new SolidColorBrush(surface);
-                    groupBox.Foreground = new SolidColorBrush(foreground);
-                    groupBox.BorderBrush = new SolidColorBrush(border);
-                    break;
+                groupBox.Background = new SolidColorBrush(surface);
+                groupBox.Foreground = new SolidColorBrush(foreground);
+                groupBox.BorderBrush = new SolidColorBrush(border);
+                break;
                 case DataGrid grid:
-                    grid.Background = new SolidColorBrush(surface);
-                    grid.Foreground = new SolidColorBrush(foreground);
-                    grid.RowBackground = new SolidColorBrush(surface);
-                    grid.AlternatingRowBackground = new SolidColorBrush(dark ? Color.FromRgb(37, 50, 70) : Color.FromRgb(248, 250, 252));
-                    grid.HorizontalGridLinesBrush = new SolidColorBrush(border);
-                    grid.VerticalGridLinesBrush = new SolidColorBrush(border);
-                    grid.BorderBrush = new SolidColorBrush(border);
-                    grid.ColumnHeaderStyle = HeaderStyle(dark);
-                    break;
+                grid.Background = new SolidColorBrush(surface);
+                grid.Foreground = new SolidColorBrush(foreground);
+                grid.RowBackground = new SolidColorBrush(surface);
+                grid.AlternatingRowBackground = new SolidColorBrush(dark ? Color.FromRgb(37, 50, 70) : Color.FromRgb(248, 250, 252));
+                grid.HorizontalGridLinesBrush = new SolidColorBrush(border);
+                grid.VerticalGridLinesBrush = new SolidColorBrush(border);
+                grid.BorderBrush = new SolidColorBrush(border);
+                grid.ColumnHeaderStyle = HeaderStyle(dark);
+                break;
                 case TextBox textBox:
-                    textBox.Background = new SolidColorBrush(input);
-                    textBox.Foreground = new SolidColorBrush(foreground);
-                    textBox.CaretBrush = new SolidColorBrush(foreground);
-                    textBox.BorderBrush = new SolidColorBrush(border);
-                    break;
+                textBox.Background = new SolidColorBrush(input);
+                textBox.Foreground = new SolidColorBrush(foreground);
+                textBox.CaretBrush = new SolidColorBrush(foreground);
+                textBox.BorderBrush = new SolidColorBrush(border);
+                break;
                 case ComboBox combo:
-                    combo.Background = new SolidColorBrush(input);
-                    combo.Foreground = new SolidColorBrush(foreground);
-                    combo.BorderBrush = new SolidColorBrush(border);
-                    break;
+                combo.Background = new SolidColorBrush(input);
+                combo.Foreground = new SolidColorBrush(foreground);
+                combo.BorderBrush = new SolidColorBrush(border);
+                break;
                 case DatePicker datePicker:
-                    datePicker.Background = new SolidColorBrush(input);
-                    datePicker.Foreground = new SolidColorBrush(foreground);
-                    datePicker.BorderBrush = new SolidColorBrush(border);
-                    datePicker.CalendarStyle = CalendarStyle(dark);
-                    break;
+                datePicker.Background = new SolidColorBrush(input);
+                datePicker.Foreground = new SolidColorBrush(foreground);
+                datePicker.BorderBrush = new SolidColorBrush(border);
+                datePicker.CalendarStyle = CalendarStyle(dark);
+                break;
                 case Calendar calendar:
-                    calendar.Background = new SolidColorBrush(surface);
-                    calendar.Foreground = new SolidColorBrush(foreground);
-                    calendar.BorderBrush = new SolidColorBrush(border);
-                    calendar.CalendarDayButtonStyle = CalendarDayStyle(dark);
-                    calendar.CalendarButtonStyle = CalendarNavigationButtonStyle(dark);
-                    break;
+                calendar.Background = new SolidColorBrush(surface);
+                calendar.Foreground = new SolidColorBrush(foreground);
+                calendar.BorderBrush = new SolidColorBrush(border);
+                calendar.CalendarDayButtonStyle = CalendarDayStyle(dark);
+                calendar.CalendarButtonStyle = CalendarNavigationButtonStyle(dark);
+                break;
                 case ComboBoxItem comboItem:
-                    comboItem.Background = new SolidColorBrush(surface);
-                    comboItem.Foreground = new SolidColorBrush(foreground);
-                    break;
+                comboItem.Background = new SolidColorBrush(surface);
+                comboItem.Foreground = new SolidColorBrush(foreground);
+                break;
                 case CheckBox checkBox:
-                    checkBox.Foreground = new SolidColorBrush(foreground);
-                    break;
+                checkBox.Foreground = new SolidColorBrush(foreground);
+                break;
                 case RadioButton radio:
-                    radio.Foreground = new SolidColorBrush(foreground);
-                    break;
+                radio.Foreground = new SolidColorBrush(foreground);
+                break;
                 case ListBox list:
-                    list.Background = new SolidColorBrush(surface);
-                    list.Foreground = new SolidColorBrush(foreground);
-                    list.BorderBrush = new SolidColorBrush(border);
-                    break;
+                list.Background = new SolidColorBrush(surface);
+                list.Foreground = new SolidColorBrush(foreground);
+                list.BorderBrush = new SolidColorBrush(border);
+                break;
                 case ListBoxItem listItem:
-                    listItem.Foreground = new SolidColorBrush(foreground);
-                    listItem.Background = new SolidColorBrush(surface);
-                    break;
+                listItem.Foreground = new SolidColorBrush(foreground);
+                listItem.Background = new SolidColorBrush(surface);
+                break;
                 case Button button:
-                    if (button.Background != Brushes.Transparent && IsNeutral(button.Background))
-                    {
-                        button.Background = new SolidColorBrush(surface);
-                        button.Foreground = new SolidColorBrush(foreground);
-                        button.BorderBrush = new SolidColorBrush(border);
-                    }
-                    break;
+                if (button.Background != Brushes.Transparent && IsNeutral(button.Background))
+                {
+                    button.Background = new SolidColorBrush(surface);
+                    button.Foreground = new SolidColorBrush(foreground);
+                    button.BorderBrush = new SolidColorBrush(border);
+                }
+                break;
                 case Border card:
-                    if (IsNeutral(card.Background)) card.Background = new SolidColorBrush(surface);
-                    if (card.BorderBrush == null || IsNeutral(card.BorderBrush)) card.BorderBrush = new SolidColorBrush(border);
-                    break;
+                if (IsNeutral(card.Background)) card.Background = new SolidColorBrush(surface);
+                if (card.BorderBrush == null || IsNeutral(card.BorderBrush)) card.BorderBrush = new SolidColorBrush(border);
+                break;
                 case ScrollViewer scroll:
-                    scroll.Background = new SolidColorBrush(background);
-                    break;
+                scroll.Background = new SolidColorBrush(background);
+                break;
                 case Panel panel:
-                    // Preserve explicitly colored navigation and accent panels.
-                    if (panel.Background == null || panel.Background == Brushes.Transparent)
-                        panel.Background = Brushes.Transparent;
-                    break;
+                // Preserve explicitly colored navigation and accent panels.
+                if (panel.Background == null || panel.Background == Brushes.Transparent)
+                panel.Background = Brushes.Transparent;
+                break;
             }
         }
 
         foreach (var child in LogicalTreeHelper.GetChildren(node))
-            if (child is DependencyObject dependencyChild)
-                Visit(dependencyChild, dark);
+        if (child is DependencyObject dependencyChild)
+        Visit(dependencyChild, dark);
     }
 
     private static Style CalendarStyle(bool dark)

@@ -34,7 +34,7 @@ public partial class App : Application
         catch (Exception ex)
         {
             MessageBox.Show("Не удалось запустить TaskFlow: " + ex.Message,
-                "Ошибка запуска", MessageBoxButton.OK, MessageBoxImage.Error);
+            "Ошибка запуска", MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown();
         }
     }

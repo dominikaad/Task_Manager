@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Windows;
 using System.Windows.Controls;
 using TaskFlow.Models;
@@ -37,10 +37,10 @@ namespace TaskFlow.Views
             if (string.IsNullOrWhiteSpace(TitleInput.Text))
             {
                 MessageBox.Show(
-                    "Введите название задачи.",
-                    "Ошибка",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
+                "Введите название задачи.",
+                "Ошибка",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
 
                 return;
             }

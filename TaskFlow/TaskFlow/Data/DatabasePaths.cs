@@ -11,7 +11,7 @@ public static class DatabasePaths
     private static string? _databasePath;
 
     public static string UserDataDirectory => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TaskFlow");
+    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TaskFlow");
 
     // Старые пути оставлены только для переноса данных из предыдущей версии приложения.
     public static string AccountsDatabasePath => Path.Combine(UserDataDirectory, "accounts.db");
@@ -22,7 +22,7 @@ public static class DatabasePaths
     public static string DatabasePath => _databasePath ??= ResolveDatabasePath();
     public static string UserDatabasePath => DatabasePath;
     public static long ActiveUserId => _activeUserId ??
-        throw new InvalidOperationException("Сначала необходимо выбрать пользователя.");
+    throw new InvalidOperationException("Сначала необходимо выбрать пользователя.");
 
     public static void SelectUser(long userId)
     {
@@ -34,8 +34,8 @@ public static class DatabasePaths
     {
         var projectDirectory = FindProjectDirectory();
         var directory = projectDirectory is not null
-            ? Path.Combine(projectDirectory, "Database")
-            : Path.Combine(AppContext.BaseDirectory, "Database");
+        ? Path.Combine(projectDirectory, "Database")
+        : Path.Combine(AppContext.BaseDirectory, "Database");
         Directory.CreateDirectory(directory);
         return Path.Combine(directory, DatabaseFileName);
     }
@@ -46,7 +46,7 @@ public static class DatabasePaths
         while (current is not null)
         {
             if (File.Exists(Path.Combine(current.FullName, "TaskFlow.csproj")))
-                return current.FullName;
+            return current.FullName;
             current = current.Parent;
         }
         return null;

@@ -13,7 +13,9 @@ public partial class AuthWindow : Window
     private PasswordBox? _confirmPasswordBox;
     private bool _registrationMode;
 
-    public AuthenticatedUser? AuthenticatedUser { get; private set; }
+    public AuthenticatedUser? AuthenticatedUser { get;
+        private set;
+    }
 
     public AuthWindow()
     {
@@ -79,7 +81,7 @@ public partial class AuthWindow : Window
         _passwordBox = AddPasswordField(content, "Пароль", "Введите пароль");
         _confirmPasswordBox = null;
         if (registration)
-            _confirmPasswordBox = AddPasswordField(content, "Повторите пароль", "Введите пароль ещё раз");
+        _confirmPasswordBox = AddPasswordField(content, "Повторите пароль", "Введите пароль ещё раз");
 
         var submit = ActionButton(registration ? "Зарегистрироваться" : "Войти", Submit, true);
         submit.Margin = new Thickness(0, 18, 0, 8);
@@ -184,5 +186,5 @@ public partial class AuthWindow : Window
     }
 
     private static SolidColorBrush Brush(string color) =>
-        (SolidColorBrush)new BrushConverter().ConvertFromString(color)!;
+    (SolidColorBrush)new BrushConverter().ConvertFromString(color)!;
 }

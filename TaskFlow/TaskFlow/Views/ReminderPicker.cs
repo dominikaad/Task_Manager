@@ -47,8 +47,8 @@ public sealed class ReminderPicker : GroupBox
             Margin = new Thickness(0, 3, 0, 3),
             ToolTip = "Выберите время или введите его в формате ЧЧ:ММ",
             ItemsSource = Enumerable.Range(0, 96)
-                .Select(i => TimeSpan.FromMinutes(i * 15).ToString(@"hh\:mm"))
-                .ToArray(),
+            .Select(i => TimeSpan.FromMinutes(i * 15).ToString(@"hh\:mm"))
+            .ToArray(),
             Text = value?.ToString("HH:mm") ?? "09:00"
         };
 
@@ -88,7 +88,7 @@ public sealed class ReminderPicker : GroupBox
         value = null;
         error = string.Empty;
         if (_enabled.IsChecked != true)
-            return true;
+        return true;
 
         if (!_datePicker.SelectedDate.HasValue)
         {
@@ -97,8 +97,8 @@ public sealed class ReminderPicker : GroupBox
         }
 
         if (!TimeSpan.TryParseExact(_timePicker.Text.Trim(), new[] { @"h\:mm", @"hh\:mm" },
-                System.Globalization.CultureInfo.InvariantCulture, out var time) ||
-            time < TimeSpan.Zero || time >= TimeSpan.FromDays(1))
+        System.Globalization.CultureInfo.InvariantCulture, out var time) ||
+        time < TimeSpan.Zero || time >= TimeSpan.FromDays(1))
         {
             error = "Укажите корректное время напоминания в формате ЧЧ:ММ, например 08:45.";
             return false;

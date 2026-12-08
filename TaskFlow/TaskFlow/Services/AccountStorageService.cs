@@ -18,74 +18,75 @@ public static class AccountStorageService
         using var connection = OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = @"
-PRAGMA foreign_keys = ON;
-CREATE TABLE IF NOT EXISTS Users (
-    Id INTEGER PRIMARY KEY AUTOINCREMENT,
-    Username TEXT NOT NULL COLLATE NOCASE UNIQUE,
-    PasswordSalt TEXT NOT NULL,
-    PasswordHash TEXT NOT NULL,
-    CreatedAt TEXT NOT NULL,
-    Theme TEXT NOT NULL DEFAULT 'Светлая',
-    DateFormat TEXT NOT NULL DEFAULT 'dd.MM.yyyy',
-    DefaultReminderMinutes INTEGER NOT NULL DEFAULT 15
-);
-CREATE TABLE IF NOT EXISTS Categories (
-    Id INTEGER NOT NULL,
-    UserId INTEGER NOT NULL,
-    Name TEXT NOT NULL,
-    Color TEXT NOT NULL DEFAULT '#6366F1',
-    PRIMARY KEY (Id, UserId),
-    UNIQUE (Name, UserId),
-    FOREIGN KEY (UserId) REFERENCES Users(Id) ON DELETE CASCADE
-);
-CREATE TABLE IF NOT EXISTS Tasks (
-    Id INTEGER NOT NULL,
-    UserId INTEGER NOT NULL,
-    Title TEXT NOT NULL,
-    Description TEXT NOT NULL DEFAULT '',
-    Priority TEXT NOT NULL DEFAULT 'Средний',
-    Status TEXT NOT NULL DEFAULT 'Новая',
-    CreatedAt TEXT NOT NULL,
-    Deadline TEXT NULL,
-    StartDate TEXT NULL,
-    CategoryId INTEGER NULL,
-    ReminderAt TEXT NULL,
-    PRIMARY KEY (Id, UserId),
-    FOREIGN KEY (UserId) REFERENCES Users(Id) ON DELETE CASCADE,
-    FOREIGN KEY (CategoryId, UserId) REFERENCES Categories(Id, UserId) ON DELETE SET NULL
-);
-CREATE TABLE IF NOT EXISTS Events (
-    Id INTEGER NOT NULL,
-    UserId INTEGER NOT NULL,
-    Title TEXT NOT NULL,
-    Description TEXT NOT NULL DEFAULT '',
-    StartDateTime TEXT NOT NULL,
-    EndDateTime TEXT NOT NULL,
-    Location TEXT NOT NULL DEFAULT '',
-    CategoryId INTEGER NULL,
-    Color TEXT NOT NULL DEFAULT '#0EA5E9',
-    ReminderAt TEXT NULL,
-    PRIMARY KEY (Id, UserId),
-    FOREIGN KEY (UserId) REFERENCES Users(Id) ON DELETE CASCADE,
-    FOREIGN KEY (CategoryId, UserId) REFERENCES Categories(Id, UserId) ON DELETE SET NULL
-);
-CREATE TABLE IF NOT EXISTS Reminders (
-    Id INTEGER NOT NULL,
-    UserId INTEGER NOT NULL,
-    Title TEXT NOT NULL,
-    Message TEXT NOT NULL DEFAULT '',
-    CreatedAt TEXT NOT NULL,
-    IsRead INTEGER NOT NULL DEFAULT 0,
-    ScheduledAt TEXT NULL,
-    RelatedType TEXT NULL,
-    RelatedId INTEGER NULL,
-    PRIMARY KEY (Id, UserId),
-    FOREIGN KEY (UserId) REFERENCES Users(Id) ON DELETE CASCADE
-);
-CREATE INDEX IF NOT EXISTS IX_Tasks_UserId ON Tasks(UserId);
-CREATE INDEX IF NOT EXISTS IX_Events_UserId ON Events(UserId);
-CREATE INDEX IF NOT EXISTS IX_Reminders_UserId ON Reminders(UserId);
-CREATE INDEX IF NOT EXISTS IX_Categories_UserId ON Categories(UserId);";
+        PRAGMA foreign_keys = ON;
+        CREATE TABLE IF NOT EXISTS Users (
+        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+        Username TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        PasswordSalt TEXT NOT NULL,
+        PasswordHash TEXT NOT NULL,
+        CreatedAt TEXT NOT NULL,
+        Theme TEXT NOT NULL DEFAULT 'Светлая',
+        DateFormat TEXT NOT NULL DEFAULT 'dd.MM.yyyy',
+        DefaultReminderMinutes INTEGER NOT NULL DEFAULT 15
+        );
+        CREATE TABLE IF NOT EXISTS Categories (
+        Id INTEGER NOT NULL,
+        UserId INTEGER NOT NULL,
+        Name TEXT NOT NULL,
+        Color TEXT NOT NULL DEFAULT '#6366F1',
+        PRIMARY KEY (Id, UserId),
+        UNIQUE (Name, UserId),
+        FOREIGN KEY (UserId) REFERENCES Users(Id) ON DELETE CASCADE
+        );
+        CREATE TABLE IF NOT EXISTS Tasks (
+        Id INTEGER NOT NULL,
+        UserId INTEGER NOT NULL,
+        Title TEXT NOT NULL,
+        Description TEXT NOT NULL DEFAULT '',
+        Priority TEXT NOT NULL DEFAULT 'Средний',
+        Status TEXT NOT NULL DEFAULT 'Новая',
+        CreatedAt TEXT NOT NULL,
+        Deadline TEXT NULL,
+        StartDate TEXT NULL,
+        CategoryId INTEGER NULL,
+        ReminderAt TEXT NULL,
+        PRIMARY KEY (Id, UserId),
+        FOREIGN KEY (UserId) REFERENCES Users(Id) ON DELETE CASCADE,
+        FOREIGN KEY (CategoryId, UserId) REFERENCES Categories(Id, UserId) ON DELETE SET NULL
+        );
+        CREATE TABLE IF NOT EXISTS Events (
+        Id INTEGER NOT NULL,
+        UserId INTEGER NOT NULL,
+        Title TEXT NOT NULL,
+        Description TEXT NOT NULL DEFAULT '',
+        StartDateTime TEXT NOT NULL,
+        EndDateTime TEXT NOT NULL,
+        Location TEXT NOT NULL DEFAULT '',
+        CategoryId INTEGER NULL,
+        Color TEXT NOT NULL DEFAULT '#0EA5E9',
+        ReminderAt TEXT NULL,
+        PRIMARY KEY (Id, UserId),
+        FOREIGN KEY (UserId) REFERENCES Users(Id) ON DELETE CASCADE,
+        FOREIGN KEY (CategoryId, UserId) REFERENCES Categories(Id, UserId) ON DELETE SET NULL
+        );
+        CREATE TABLE IF NOT EXISTS Reminders (
+        Id INTEGER NOT NULL,
+        UserId INTEGER NOT NULL,
+        Title TEXT NOT NULL,
+        Message TEXT NOT NULL DEFAULT '',
+        CreatedAt TEXT NOT NULL,
+        IsRead INTEGER NOT NULL DEFAULT 0,
+        ScheduledAt TEXT NULL,
+        RelatedType TEXT NULL,
+        RelatedId INTEGER NULL,
+        PRIMARY KEY (Id, UserId),
+        FOREIGN KEY (UserId) REFERENCES Users(Id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS IX_Tasks_UserId ON Tasks(UserId);
+        CREATE INDEX IF NOT EXISTS IX_Events_UserId ON Events(UserId);
+        CREATE INDEX IF NOT EXISTS IX_Reminders_UserId ON Reminders(UserId);
+        CREATE INDEX IF NOT EXISTS IX_Categories_UserId ON Categories(UserId);
+        ";
         command.ExecuteNonQuery();
 
         MigrateLegacyAccounts();
@@ -120,7 +121,9 @@ CREATE INDEX IF NOT EXISTS IX_Categories_UserId ON Categories(UserId);";
             using var insert = connection.CreateCommand();
             insert.Transaction = transaction;
             insert.CommandText = @"INSERT INTO Users(Username,PasswordSalt,PasswordHash,CreatedAt)
-VALUES($name,$salt,$hash,$created); SELECT last_insert_rowid();";
+            VALUES($name,$salt,$hash,$created);
+            SELECT last_insert_rowid();
+            ";
             insert.Parameters.AddWithValue("$name", username);
             insert.Parameters.AddWithValue("$salt", Convert.ToBase64String(salt));
             insert.Parameters.AddWithValue("$hash", Convert.ToBase64String(HashPassword(password, salt)));
@@ -154,9 +157,10 @@ VALUES($name,$salt,$hash,$created); SELECT last_insert_rowid();";
             salt = Convert.FromBase64String(reader.GetString(2));
             expected = Convert.FromBase64String(reader.GetString(3));
         }
-        catch (FormatException) { return false; }
+        catch (FormatException) { return false;
+        }
         if (!CryptographicOperations.FixedTimeEquals(HashPassword(password ?? string.Empty, salt), expected))
-            return false;
+        return false;
         user = new AuthenticatedUser { Id = id, Username = name };
         return true;
     }
@@ -199,7 +203,9 @@ VALUES($name,$salt,$hash,$created); SELECT last_insert_rowid();";
         read.CommandText = "SELECT PasswordSalt,PasswordHash FROM Users WHERE Id=$id;";
         read.Parameters.AddWithValue("$id", userId);
         using var reader = read.ExecuteReader();
-        if (!reader.Read()) { error = "Учётная запись не найдена."; return false; }
+        if (!reader.Read()) { error = "Учётная запись не найдена.";
+            return false;
+        }
         byte[] salt = Convert.FromBase64String(reader.GetString(0));
         byte[] expected = Convert.FromBase64String(reader.GetString(1));
         reader.Close();
@@ -239,7 +245,8 @@ VALUES($name,$salt,$hash,$created); SELECT last_insert_rowid();";
             if (exists.ExecuteScalar() is not null) continue;
             using var insert = target.CreateCommand();
             insert.CommandText = @"INSERT OR IGNORE INTO Users(Id,Username,PasswordSalt,PasswordHash,CreatedAt)
-VALUES($id,$name,$salt,$hash,$created);";
+            VALUES($id,$name,$salt,$hash,$created);
+            ";
             insert.Parameters.AddWithValue("$id", reader.GetInt64(0));
             insert.Parameters.AddWithValue("$name", reader.GetString(1));
             insert.Parameters.AddWithValue("$salt", reader.GetString(2));
@@ -250,7 +257,7 @@ VALUES($id,$name,$salt,$hash,$created);";
     }
 
     private static byte[] HashPassword(string password, byte[] salt) =>
-        Rfc2898DeriveBytes.Pbkdf2(password, salt, Iterations, HashAlgorithmName.SHA256, HashSize);
+    Rfc2898DeriveBytes.Pbkdf2(password, salt, Iterations, HashAlgorithmName.SHA256, HashSize);
 
     internal static SqliteConnection OpenConnection()
     {
